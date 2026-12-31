@@ -17,8 +17,6 @@ import {
   filesCampaigns,
   type OutreachFilter,
   type PoolRights,
-  REACH_BANDS,
-  type ReachBand,
   RIGHTS_SOON_DAYS,
   RIGHTS_STATUSES,
   type RightsFilter,
@@ -87,10 +85,15 @@ export interface Creator {
   last_outreach_at: string | null;
 }
 
-export interface CreatorRow extends Creator {
+/** A creator in the list: what the order and the table need, and no fees. */
+export interface CreatorRow extends Omit<
+  Creator,
+  "profile_url" | "categories" | "rate_card"
+> {
   /** The campaigns with this creator that the reader sees. */
   campaigns: {
     id: string;
+    status: CreatorStatus;
     campaign: { brand: { name: string } | null } | null;
   }[];
 }
@@ -99,36 +102,29 @@ const CREATOR =
   "id, name, handle, platform, profile_url, sector_id, categories, city, followers, avg_views, engagement_rate, " +
   "rate_card, internal_score, status, last_outreach_at, sector:sectors(id, name)";
 
-export interface CreatorFilters {
-  sector: string | null;
-  platform: SocialPlatform | null;
-  reach: ReachBand | null;
-}
-
-export async function loadCreators(
-  filters: CreatorFilters,
-): Promise<CreatorRow[] | null> {
+/**
+ * Every creator the reader sees. The page puts them in order and counts the
+ * sectors, so it needs all of them, also when a filter is set. `cut`: there
+ * are more than one page can hold.
+ */
+export async function loadCreators(): Promise<{
+  rows: CreatorRow[];
+  cut: boolean;
+} | null> {
   await requireMe();
   const supabase = await createClient();
-  let query = supabase
-    .from("creators")
-    .select(
-      `${CREATOR}, campaigns:campaign_creators(id, campaign:influencer_campaigns(brand:brands(name)))`,
-    );
-  if (filters.sector) query = query.eq("sector_id", filters.sector);
-  if (filters.platform) query = query.eq("platform", filters.platform);
-  const band = REACH_BANDS.find((b) => b.id === filters.reach);
-  if (band) {
-    if (band.min === null) query = query.is("followers", null);
-    else query = query.gte("followers", band.min);
-    if (band.below !== null) query = query.lt("followers", band.below);
-  }
-  const { data, error } = await query
-    .order("followers", { ascending: false, nullsFirst: false })
-    .order("name")
-    .limit(LIST_LIMIT);
-  if (error || !data) return null;
-  return data as unknown as CreatorRow[];
+  const found = await readAll((from, to) =>
+    supabase
+      .from("creators")
+      .select(
+        "id, name, handle, platform, sector_id, city, followers, avg_views, engagement_rate, internal_score, status, " +
+          "last_outreach_at, sector:sectors(id, name), " +
+          "campaigns:campaign_creators(id, status, campaign:influencer_campaigns(brand:brands(name)))",
+      )
+      .order("id")
+      .range(from, to),
+  );
+  return found && { ...found, rows: found.rows as unknown as CreatorRow[] };
 }
 
 export async function loadCreator(

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
 import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { requireMe } from "@/lib/auth/require-me";
@@ -14,6 +14,7 @@ import {
   editFieldsOf,
   type EditFields,
   editTaskSchema,
+  FROM_LIST,
   istLocalToIso,
   moveSchema,
   newTaskSchema,
@@ -96,6 +97,11 @@ export async function createTask(
     return { fields: fieldErrors(parsed.error.issues), values };
   }
   const input = parsed.data;
+  // Filed above the list: back to the list, with the new task open in it.
+  const pageOf = (key: string) =>
+    values[FROM_LIST]
+      ? `/tasks?view=${input.assignee_id === me.person.id ? "mine" : "team"}&open=${encodeURIComponent(key)}`
+      : `/tasks/${encodeURIComponent(key)}`;
   const supabase = await createClient();
   const { data: department, error: departmentError } = await supabase
     .from("departments")
@@ -148,7 +154,7 @@ export async function createTask(
     const same = made.find((other) => sameTask(other, task));
     if (same) {
       revalidatePath("/tasks");
-      redirect(`/tasks/${encodeURIComponent(same.key)}`);
+      return openMade(pageOf(same.key));
     }
     // Only the title is the same. The person says which it is, once for each.
     const told = (values[NOT_THESE] ?? "").split(" ");
@@ -183,7 +189,7 @@ export async function createTask(
   }
   revalidatePath("/tasks");
   if (input.decision_id) revalidatePath(`/decisions/${input.decision_id}`);
-  redirect(`/tasks/${encodeURIComponent(data.key)}`);
+  return openMade(pageOf(data.key));
 }
 
 const EDITED =
@@ -304,7 +310,15 @@ export async function editTask(
     };
   revalidatePath("/tasks", "layout");
   // Only what this save wrote: anything else that is new was somebody else's, and the form does not show it.
-  return { saved: true, stored: stored(editFieldsOf(data[0])) };
+  // With another person the database may name another checker: that is this save's too.
+  const after = editFieldsOf(data[0]);
+  return {
+    saved: true,
+    stored: {
+      ...stored(after),
+      ...(has("assignee_id") ? { reviewer_id: after.reviewer_id } : {}),
+    },
+  };
 }
 
 /** What the form was filled with, as it sent it. */

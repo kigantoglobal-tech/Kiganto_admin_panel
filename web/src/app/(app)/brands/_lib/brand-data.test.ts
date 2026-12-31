@@ -45,6 +45,7 @@ const {
   loadContacts,
   loadHistory,
   loadLinks,
+  loadTeamChoices,
 } = await import("./brand-data");
 const me = meFor("account_manager");
 const failed = { data: null, error: { code: "XX000" } };
@@ -91,6 +92,60 @@ describe("the header", () => {
     expect((await loadBrandHeader(me, "b")).contracts).toEqual([]);
     tables.contracts_public = failed;
     expect((await loadBrandHeader(me, "b")).contracts).toBeNull();
+  });
+
+  it("works the fee out from the contract and its lines, only for who sees fees", async () => {
+    tables.contracts_public = {
+      data: [
+        {
+          id: "c",
+          brand_id: "b",
+          status: "active",
+          start_on: "2026-01-01",
+          end_on: null,
+          renewal_on: null,
+          monthly_fee: 5000000,
+          one_time_fee: null,
+        },
+      ],
+      error: null,
+    };
+    tables.contract_services_public = {
+      data: [
+        {
+          contract_id: "c",
+          brand_id: "b",
+          service_id: "s",
+          service_name: "SEO",
+          service_code: "seo",
+          start_on: null,
+          end_on: null,
+          monthly_fee: null,
+          one_time_fee: null,
+        },
+      ],
+      error: null,
+    };
+    tables.services = {
+      data: [
+        {
+          id: "s",
+          code: "seo",
+          name: "SEO",
+          department: { id: "d", code: "seo" },
+          unit: { code: "agency" },
+        },
+      ],
+      error: null,
+    };
+    answers.can_see_brand_fees = true;
+    expect((await loadBrandHeader(me, "b")).facts?.fees).toEqual({
+      monthly: 5000000,
+      missing: 0,
+      units: { agency: 5000000 },
+    });
+    answers.can_see_brand_fees = false;
+    expect((await loadBrandHeader(me, "b")).facts).toBeNull();
   });
 
   it("says services and alerts could not be loaded", async () => {
@@ -185,6 +240,18 @@ describe("the Account Managers to choose from", () => {
     ]);
     tables.people = failed;
     expect(await loadAccountManagers(me)).toBeNull();
+  });
+});
+
+describe("whom one may put on a brand", () => {
+  it("is what the database answers, and null when it does not", async () => {
+    answers.brand_team_choices = { people: ["p1"], members: ["m1", "m2"] };
+    expect(await loadTeamChoices(me, "b1")).toEqual({
+      people: new Set(["p1"]),
+      members: new Set(["m1", "m2"]),
+    });
+    tables.brand_team_choices = failed;
+    expect(await loadTeamChoices(me, "b1")).toBeNull();
   });
 });
 

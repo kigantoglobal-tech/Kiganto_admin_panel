@@ -1,3 +1,4 @@
+import { prerender } from "react-dom/static";
 import {
   cleanup,
   fireEvent,
@@ -19,8 +20,8 @@ import PersonPage from "./[id]/page";
 import PeoplePage from "./page";
 
 const requireMe = vi.fn();
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <p data-page-remarks={pageKey} />
   ),
 }));
@@ -97,7 +98,7 @@ function chainFor(table: string) {
     rows = rows.filter((r) => test(r as Record<string, unknown>));
     return chain;
   };
-  for (const name of ["select", "order", "limit", "not", "is", "range"])
+  for (const name of ["select", "order", "limit", "not", "is", "range", "like"])
     chain[name] = () => chain;
   chain.eq = (c: string, v: unknown) => keep((r) => !(c in r) || r[c] === v);
   chain.neq = (c: string, v: unknown) => keep((r) => !(c in r) || r[c] !== v);
@@ -218,6 +219,15 @@ describe("/people", () => {
     );
   });
 
+  it("does not wait for the number of joiners, which comes into its tab", async () => {
+    as("hr");
+    const page = await PeoplePage({ searchParams: Promise.resolve({}) });
+    const { prelude } = await prerender(page);
+    const html = await new Response(prelude).text();
+    // A boundary of its own, so that the page can stand before it.
+    expect(html).toContain("<!--$-->Joiners · 0<!--/$-->");
+  });
+
   it("filters from the address, and only HR and the top list who left", async () => {
     as("employee");
     await people({ q: "isha", status: "exited" });
@@ -304,6 +314,98 @@ describe("/people", () => {
     as("account_manager");
     const { container } = await people({ [param]: JAI });
     expect(container.querySelector(selector)).not.toBeNull();
+  });
+
+  it.each(APP_ROLES)(
+    "%s: headcount of every unit, not of what was searched, and no score",
+    async (role) => {
+      as(role);
+      tables.business_units.push({ id: "u2", name: "Studio" });
+      const { container } = await people({ q: "isha" });
+      const lines = [...container.querySelectorAll("[data-headcount]")].map(
+        (li) => li.textContent,
+      );
+      // Who left does not count; a unit without people is a real 0.
+      expect(lines).toEqual(["Agency2", "Studio0"]);
+      expect(container.textContent).not.toMatch(/score/i);
+    },
+  );
+
+  it.each(APP_ROLES)(
+    "%s: whether the joining papers are in is for HR only",
+    async (role) => {
+      as(role);
+      tables.employee_onboarding_items = [
+        {
+          id: "i1",
+          person_id: JAI,
+          item: "Joining documents received",
+          done_at: null,
+        },
+      ];
+      const { container } = await people();
+      const marks = [...container.querySelectorAll("[data-record]")].map((td) =>
+        td.getAttribute("data-record"),
+      );
+      expect(marks).toEqual(role === "hr" ? ["unknown", "false"] : []);
+      expect(
+        db.from.mock.calls.some(([t]) => t === "employee_onboarding_items"),
+      ).toBe(role === "hr");
+      expect(db.rpc).not.toHaveBeenCalledWith(
+        "person_private",
+        expect.anything(),
+      );
+    },
+  );
+
+  it("leave that waits stands beside the list only for who decides it", async () => {
+    const one = {
+      id: "l1",
+      person_id: JAI,
+      from_date: "2027-01-04",
+      to_date: "2027-01-04",
+      kind: "sick",
+      reason: "Fever",
+      status: "pending",
+      decided_by: null,
+      decided_at: null,
+      created_at: "2027-01-02T05:00:00Z",
+      updated_at: "2027-01-02T05:00:00Z",
+    };
+    tables.leave_requests_public = [one];
+    const facts = (can_decide: boolean) =>
+      db.rpc.mockResolvedValue({
+        data: [{ id: "l1", working_days: 1, can_decide }],
+        error: null,
+      });
+    const block = () =>
+      screen.queryByRole("heading", { name: "Leave requests" }) !== null;
+    facts(true);
+    as("team_lead", ISHA);
+    await people();
+    expect(
+      screen.getByRole("button", { name: /^Approve, Jai T\./ }),
+    ).toBeVisible();
+    // The version the row was read with goes along with the decision.
+    expect(
+      document.querySelector(
+        'input[name="seen"][value="2027-01-02T05:00:00Z"]',
+      ),
+    ).not.toBeNull();
+    cleanup();
+    facts(false);
+    await people();
+    expect(block()).toBe(false);
+    cleanup();
+    as("hr");
+    await people();
+    expect(block()).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    cleanup();
+    tables.leave_requests_public = [];
+    as("employee");
+    await people();
+    expect(block()).toBe(false);
   });
 
   it("the headings of a table cannot widen the page (375 px)", async () => {

@@ -22,7 +22,9 @@ import {
 //   employee sees a KPI that does not count as "Tracking only", its formula,
 //   who fills what, its periods and records, and answers a remark that opens
 //   on that KPI of that person. HR is told that a KPI made of money is not
-//   shown. The Team Lead sets a target for their person, and adds a milestone
+//   shown. The Performance page (P5-L5): the Business Head sees the score of
+//   the member, the Team Lead the table without it or its rates, the
+//   member only their own KPIs. The Team Lead sets a target for their person, and adds a milestone
 //   to a project outside AI and Tech. Pages are checked with axe, and at
 //   375 px nothing scrolls sideways.
 //
@@ -200,6 +202,7 @@ function removeData() {
      delete from public.thread_messages where thread_id in (select id from e2e64_threads);
      delete from public.threads where id in (select id from e2e64_threads);
      delete from public.kpi_measurements where id::text like 'e2e64000-%';
+     delete from kpi.people_work where person_id::text like 'e2e64000-%';
      delete from public.kpi_targets where created_by::text like 'e2e64000-%';
      update public.kpi_definitions set weight = null, active = false where role = 'talent';
      delete from public.milestones where project_id::text like 'e2e64000-%';
@@ -209,6 +212,7 @@ function removeData() {
   );
 }
 
+/** The first sign-in of a person links them; a later one of the same run opens their home. */
 async function signInAndLink(
   page: Page,
   request: APIRequestContext,
@@ -221,8 +225,14 @@ async function signInAndLink(
   await page
     .getByRole("button", { name: "Sign in with a test account" })
     .click();
-  await expect(page).toHaveURL((url) => url.pathname === "/no-access");
-  link(who);
+  const linked = localSql(
+    `select auth_user_id is not null from public.people where id = :'person';`,
+    { person: who.person },
+  );
+  await expect(page).toHaveURL(
+    (url) => url.pathname === (linked === "t" ? "/" : "/no-access"),
+  );
+  if (linked !== "t") link(who);
 }
 
 async function newPage(browser: Browser) {
@@ -239,6 +249,13 @@ async function newPage(browser: Browser) {
 const seen = (locator: Locator) => locator.filter({ visible: true });
 const tileOf = (page: Page, code: string) =>
   seen(page.locator(`[data-kpi-tile="${code}"]`));
+/** Opens the window of a tile: how it is measured, its target, period and weight. */
+async function openTile(page: Page, code: string) {
+  await tileOf(page, code).locator('button[aria-haspopup="dialog"]').click();
+  const window = page.locator(`[data-kpi-window="${code}"]`);
+  await expect(window).toBeVisible();
+  return window;
+}
 
 const form = (page: Page, name: string) =>
   page.getByRole("form", { name, exact: true });
@@ -303,10 +320,16 @@ test.describe("F19 KPIs, targets and weights", () => {
     await talent.goto("/kpis");
     const tile = tileOf(talent, "TAL-01");
     await expect(tile.getByText("50%", { exact: true })).toBeVisible();
-    await expect(tile.getByText("Tracking only")).toBeVisible();
-    await expect(tile.getByText(/still running/)).toBeVisible();
-    await expect(tile.getByText("Down from 75%")).toBeVisible();
-    await expect(tile.getByText(/No target/)).toBeVisible();
+    await expect(tile.getByText("1 of 2", { exact: true })).toBeVisible();
+    await expect(tile.getByText("Live", { exact: true })).toBeVisible();
+    const first = await openTile(talent, "TAL-01");
+    await expect(first.getByText("Tracking only")).toBeVisible();
+    await expect(first.getByText(/still running/)).toBeVisible();
+    await expect(first.getByText("Down from 75%")).toBeVisible();
+    await expect(first.getByText(/No target/)).toBeVisible();
+    await expectNoAxeViolations(talent, "the window of a KPI tile");
+    await talent.keyboard.press("Escape");
+    await expect(first).toBeHidden();
     await expect(
       tileOf(talent, "TAL-02").getByText("Not measured yet"),
     ).toBeVisible();
@@ -369,16 +392,19 @@ test.describe("F19 KPIs, targets and weights", () => {
     // 5. This week is judged; last week stays what it was.
     await talent.reload();
     await expect(tile.getByText("Below target so far")).toBeVisible();
+    const judged = await openTile(talent, "TAL-01");
     await expect(
-      tile.getByText("Target at least 80% · weight 60"),
+      judged.getByText(/Target at least 80% · weight 60/),
     ).toBeVisible();
+    await talent.keyboard.press("Escape");
+    await expect(judged).toBeHidden();
     await talent.getByRole("link", { name: "Last finished period" }).click();
     await expect(talent).toHaveURL(/period=finished/);
     await expect(tile.getByText("75%", { exact: true })).toBeVisible();
-    await expect(tile.getByText("Tracking only")).toBeVisible();
     // The tile of last week leads to last week, not to the running one.
-    await tile.getByRole("button", { expanded: false }).click();
-    await tile.getByRole("link", { name: /^What / }).click();
+    const last = await openTile(talent, "TAL-01");
+    await expect(last.getByText("Tracking only")).toBeVisible();
+    await last.getByRole("link", { name: /^What / }).click();
     await expect(talent).toHaveURL(
       (url) =>
         url.pathname === `/kpis/TAL-01/person/${TALENT.person}` &&
@@ -413,7 +439,7 @@ test.describe("F19 KPIs, targets and weights", () => {
     await signInAndLink(hr, request, HR);
 
     // 1. The Team Lead opens their person's scorecard from the picker.
-    await lead.goto("/kpis");
+    await lead.goto(`/kpis?person=${LEAD.person}`);
     await lead
       .getByLabel("Scorecard of", { exact: true })
       .selectOption(`person:${MEMBER.person}`);
@@ -425,10 +451,10 @@ test.describe("F19 KPIs, targets and weights", () => {
       }),
     ).toBeVisible();
     const tile = tileOf(lead, "EMP-01");
-    await expect(tile.getByText("Tracking only")).toBeVisible();
     await expect(tile.getByText("Data incomplete")).toBeVisible();
-    await tile.getByRole("button", { expanded: false }).click();
-    await tile.getByRole("link", { name: /^What / }).click();
+    const window = await openTile(lead, "EMP-01");
+    await expect(window.getByText("Tracking only")).toBeVisible();
+    await window.getByRole("link", { name: /^What / }).click();
     const path = `/kpis/EMP-01/person/${MEMBER.person}`;
     await expect(lead).toHaveURL((url) => url.pathname === path);
 
@@ -525,5 +551,72 @@ test.describe("F19 KPIs, targets and weights", () => {
       member.getByRole("heading", { level: 2, name: "Milestones" }),
     ).toBeVisible();
     await expect(form(member, "Add a milestone")).toHaveCount(0);
+  });
+
+  test("Performance: the Business Head sees the score of a person, the Team Lead the people without a trace of it, the person neither", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    // What a nightly run would have written: 80, 90, 90 and 75%, and less in the 30 days before.
+    localSql(
+      `insert into kpi.people_work (person_id, part, from_day, to_day, tasks_due, closure_num, closure_den, on_time_num, updates_num, updates_den, quality_num, quality_den, unknown)
+       select :'member'::uuid, v.part, work.local_date(now()) - v.ago, work.local_date(now()) - v.ago + 29, 10, 40, 50, v.o, 18, 20, 3, 4, 0
+       from (values ('now', 30, 9), ('before', 60, 8)) v(part, ago, o)
+       on conflict (person_id, part) do nothing;
+       update public.people set daily_update_required = true where id = :'member';`,
+      { member: MEMBER.person },
+    );
+    const head = await newPage(browser);
+    const lead = await newPage(browser);
+    const member = await newPage(browser);
+    await signInAndLink(head, request, HEAD);
+    await signInAndLink(lead, request, LEAD);
+    await signInAndLink(member, request, MEMBER);
+    const rowOf = (page: Page) =>
+      seen(page.locator(`[data-person-row="${MEMBER.person}"]`));
+
+    // 1. The Business Head: the score, its trend and the note how it is made.
+    await head.goto("/kpis");
+    await expect(
+      head.getByRole("heading", { level: 1, name: "Performance" }),
+    ).toBeVisible();
+    await expect(rowOf(head).getByText("84", { exact: true })).toBeVisible();
+    await expect(rowOf(head).getByText("Up 3 points")).toBeVisible();
+    await expect(rowOf(head)).toContainText("18 of 20");
+    await expect(head.getByText(/^Score = 30% task closure/)).toBeVisible();
+    await expectNoAxeViolations(head, "/kpis, the table with scores");
+
+    // 2. A row opens in place, with the person's own KPIs.
+    await rowOf(head).getByRole("link", { name: MEMBER.display }).click();
+    await expect(head).toHaveURL(
+      (url) => url.searchParams.get("open") === MEMBER.person,
+    );
+    await expect(
+      head.getByRole("heading", { name: "Employee scorecard" }),
+    ).toBeVisible();
+    await expect(tileOf(head, "EMP-09")).toBeVisible();
+    await expectFitsPhone(head, `/kpis?open=${MEMBER.person}`);
+
+    // 3. The Team Lead: tasks, today's update and the review; no score, and none of the rates it is made of.
+    await lead.goto("/kpis?sort=-score");
+    await expect(rowOf(lead)).toBeVisible();
+    await expect(rowOf(lead)).not.toContainText(/84|18 of 20|%/);
+    await expect(
+      lead.getByRole("columnheader", {
+        name: /^(Score|Task closure|On time|Daily updates|Quality)/,
+      }),
+    ).toHaveCount(0);
+    await expect(lead.getByText(/Average score|Below 75/)).toHaveCount(0);
+
+    // 4. The person: their own KPIs, no table.
+    await member.goto("/kpis");
+    await expect(
+      member.getByRole("heading", { level: 1, name: "Your scorecard" }),
+    ).toBeVisible();
+    await expect(tileOf(member, "EMP-08")).toBeVisible();
+    await expect(member.getByText(/Average score|84/)).toHaveCount(0);
+    await expect(member.locator('[data-kpi-tile^="SEO-"]')).toHaveCount(0);
+    await expectFitsPhone(member, "/kpis");
   });
 });

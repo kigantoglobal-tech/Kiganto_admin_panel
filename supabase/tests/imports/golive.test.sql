@@ -135,6 +135,9 @@ from (values (11, 'gl.studio@kigantoglobal.test', 'team_lead', '2020-01-01', '20
              (13, 'gl.old@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-01', null, null), (16, 'gl.added@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-09 15:00+05:30', null, null),
              (17, 'gl.later@kigantoglobal.test', 'employee', '2026-01-12', '2026-01-01', null, null)) v(n, mail, role, joined, added, signed, account) join public.departments d on d.code = 'studio';
 update public.departments set lead_person_id = pg_temp.g(11), created_at = '2026-01-01' where code = 'studio';
+set local session_replication_role = replica;
+update public.audit_log set at = '2026-01-01' where table_name = 'departments';  -- who led it when a summary was due is asked of the log
+set local session_replication_role = origin;
 update public.people set auth_user_id = null, first_sign_in_at = null where role = 'employee';
 update public.settings set value = '""' where key = 'panel_opened_on';  -- the seed's company opened long ago
 update public.people set first_sign_in_at = null where id = pg_temp.g(11);
@@ -343,7 +346,7 @@ select is((select string_agg(right(t.assigned_by::text, 2) || ' ' || t.status, '
 select is(pg_temp.golive_act(n, format('select public.import_start(%L, ''x.csv'') ->> ''reason''', s)), 'sheet_not_allowed', 'and nobody else may send ' || s || ': ' || n) from unnest('{4,8,9,10}'::int[]) n, unnest('{tasks,requisitions}'::text[]) s;
 select is(array[pg_temp.golive_load(14, 'tasks', '{title,department_code,assignee_work_email,due_at}', array['Not mine|social_media|gauri.test@kigantoglobal.test|' || pg_temp.today() + 9 || ' 18:00']),
                 pg_temp.golive_load(14, 'requisitions', '{department_code,role_title}', array['seo|Not mine'])],
-  array['failed 0: 2 - this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do', 'failed 0: 2 - you may not add this row: it is outside what your role may write'], 'the Portal Admin, who may send every sheet, still adds neither');
+  array['failed 0: 2 - this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do', 'failed 0: 2 - you may not add this row: it is outside what your role may write'], 'the Portal Admin, who may send every sheet, still adds neither');
 
 -- G-6: the hash of a file is read by nobody who is signed in.
 select is(array(select distinct pg_temp.golive_act(n, 'select count(file_sha256) from public.imports') from unnest('{1,2,11,14}'::int[]) n), array['42501: permission denied for table imports'], 'G-6: not in the imports');

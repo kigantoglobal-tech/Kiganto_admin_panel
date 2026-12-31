@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -122,9 +123,6 @@ export default async function AlertRulesPage({
   );
 }
 
-const pill =
-  "bg-card inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs font-medium whitespace-nowrap";
-
 function openText(rule: AlertRule): string {
   if (rule.open_count === null) return "Open alerts: not shown to you";
   if (!rule.runs) return "No alerts yet";
@@ -156,18 +154,10 @@ function RuleRow({
           <span className="inline-flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-1 align-top text-sm">
             <span className="font-semibold break-words">{rule.name}</span>
             <StatusChip enumName="severity" value={rule.severity} />
-            <span
-              className={`${pill} ${rule.enabled ? "text-status-ok border-status-ok/40" : "text-muted-foreground"}`}
-            >
+            <Chip tone={rule.enabled ? "ok" : "neutral"}>
               {rule.enabled ? "On" : "Off"}
-            </span>
-            {rule.runs ? null : (
-              <span
-                className={`${pill} text-status-attention border-status-attention/40`}
-              >
-                Not running yet
-              </span>
-            )}
+            </Chip>
+            {rule.runs ? null : <Chip tone="attention">Not running yet</Chip>}
             <span className="text-muted-foreground">{openText(rule)}</span>
           </span>
         </summary>

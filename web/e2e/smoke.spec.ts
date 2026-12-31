@@ -31,7 +31,10 @@ test("a signed-out visit to / lands on the sign-in page", async ({
   );
   await expect(page).toHaveTitle("Kiganto OS");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Kiganto OS" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Sign in with your company email",
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sign in with Google" }),

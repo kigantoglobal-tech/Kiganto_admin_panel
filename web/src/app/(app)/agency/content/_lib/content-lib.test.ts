@@ -10,9 +10,14 @@ import {
   daysOf,
   fromLocalTime,
   isOverdue,
+  isPostLine,
   localTime,
+  monthPlans,
   needsAccount,
   nextStatuses,
+  nextStep,
+  type PlanLine,
+  type PlanPost,
   pointsToText,
   type PostState,
   qcSkipped,
@@ -350,5 +355,187 @@ describe("an account's sync", () => {
       expect(tone).toBe("attention");
       expect(text).not.toMatch(/graph|http|_|rows/);
     }
+  });
+});
+
+describe("the next step on a day card", () => {
+  const WHO = {
+    write: true,
+    teamLead: true,
+    answers: true,
+    internal: false,
+    mine: false,
+  };
+  const reel = (status: ContentStatus, more: Partial<PostState> = {}) => ({
+    ...post(status, more),
+    format: "reel" as const,
+    social_account_id: ID,
+  });
+
+  it("is never a move the page of the post would not offer", () => {
+    let moves = 0;
+    for (const status of STATUSES)
+      for (const qc_passed_at of [null, "2027-03-01T10:00:00Z"])
+        for (const internal of [true, false])
+          for (const social_account_id of [null, ID]) {
+            const item = {
+              ...reel(status, { qc_passed_at }),
+              social_account_id,
+            };
+            const step = nextStep(item, { ...WHO, internal });
+            if (!step || !("move" in step)) continue;
+            moves++;
+            expect(
+              nextStatuses(item, {
+                lead: false,
+                internal,
+                account: !needsAccount(item),
+              }),
+              `${status}, QC ${qc_passed_at}, internal ${internal}`,
+            ).toContain(step.move);
+          }
+    expect(moves).toBeGreaterThan(10);
+  });
+
+  it("opens the post where a form is needed", () => {
+    expect(nextStep(reel("approved"), WHO)).toEqual({ move: "scheduled" });
+    expect(
+      nextStep({ ...reel("approved"), social_account_id: null }, WHO),
+    ).toMatchObject({ open: "Choose the account" });
+    expect(nextStep(reel("scheduled"), WHO)).toMatchObject({
+      open: "Mark as published",
+    });
+    expect(nextStep(reel("client_review"), WHO)).toMatchObject({
+      open: "Record the answer",
+    });
+    expect(nextStep(reel("published"), WHO)).toBeNull();
+  });
+
+  it("offers QC to who may do it, also for a post that skipped it", () => {
+    const waiting = reel("internal_review", { qc_passed_at: null });
+    const skipped = reel("scheduled", { qc_passed_at: null });
+    for (const item of [waiting, skipped]) {
+      expect(nextStep(item, WHO)).toMatchObject({ open: "Do the QC" });
+      expect(nextStep(item, { ...WHO, mine: true })).toBeNull();
+      expect(nextStep(item, { ...WHO, teamLead: false })).toBeNull();
+    }
+  });
+
+  it("gives the Account Manager the client's answer and nothing else", () => {
+    const am = { ...WHO, write: false, teamLead: false };
+    for (const status of STATUSES)
+      expect(nextStep(reel(status), am), status).toEqual(
+        status === "client_review"
+          ? { open: "Record the answer", hash: "post-reviews" }
+          : null,
+      );
+  });
+});
+
+describe("this month, planned against published", () => {
+  const DEMO = { slug: "demo", name: "Demo Foods" };
+  const line = (more: Partial<PlanLine> = {}): PlanLine => ({
+    brand_id: "b1",
+    brand_slug: "demo",
+    brand_name: "Demo Foods",
+    deliverable: "Instagram posts",
+    unit: "posts",
+    planned_qty: 12,
+    total_qty: 5,
+    behind: false,
+    replaced: false,
+    ...more,
+  });
+  const item = (more: Partial<PlanPost> = {}): PlanPost => ({
+    brand_id: "b1",
+    status: "published",
+    published_at: "2026-12-10T10:00:00Z",
+    sow_item_id: "line",
+    brand: DEMO,
+    ...more,
+  });
+  const open = (status: ContentStatus) =>
+    item({ status, published_at: null, sow_item_id: null });
+
+  it("counts lines in posts, not reports or hours", () => {
+    const is = (unit: string | null, deliverable: string) =>
+      isPostLine({ unit, deliverable });
+    expect(is("posts", "Feed")).toBe(true);
+    expect(is("Reels", "Feed")).toBe(true);
+    expect(is(null, "8 reels")).toBe(true);
+    expect(is("nos", "Stories")).toBe(true);
+    expect(is("report", "Monthly report on posts")).toBe(false);
+    expect(is("hours", "Replies to posts")).toBe(false);
+    expect(is(null, "Community management")).toBe(false);
+  });
+
+  it("adds the plan once when a new version of the scope takes over, and both deliveries", () => {
+    const [plan] = monthPlans(
+      [line({ replaced: true, total_qty: 3 }), line({ total_qty: 2 })],
+      [{ brand_id: "b1", posts_per_month_target: 99, brand: DEMO }],
+      [open("scheduled"), open("scheduled"), open("idea")],
+    );
+    expect(plan).toMatchObject({
+      from: "sow",
+      planned: 12,
+      published: 5,
+      scheduled: 2,
+      inWork: 1,
+      toPlan: 4,
+    });
+  });
+
+  it("takes the social accounts when the SOW has no posts, and says which have no plan", () => {
+    const account = (target: number | null) => ({
+      brand_id: "b1",
+      posts_per_month_target: target,
+      brand: DEMO,
+    });
+    const [plan] = monthPlans(
+      [line({ unit: "reports", deliverable: "Report", planned_qty: 1 })],
+      [account(10), account(5), account(null)],
+      [item(), item({ sow_item_id: null })],
+    );
+    expect(plan).toMatchObject({
+      from: "accounts",
+      planned: 15,
+      published: 2,
+      toPlan: 13,
+      unlinked: 0,
+      accountsWithout: 1,
+    });
+  });
+
+  it("keeps missing apart from 0 (G-10)", () => {
+    const [uncounted] = monthPlans(
+      [line({ total_qty: null })],
+      [],
+      [item({ sow_item_id: null })],
+    );
+    // One is out though the SOW counts nothing yet: its place on the calendar is taken.
+    expect(uncounted).toMatchObject({
+      published: null,
+      toPlan: 11,
+      unlinked: 1,
+    });
+    const [unplanned] = monthPlans([], [], [open("brief")]);
+    expect(unplanned).toMatchObject({
+      from: null,
+      planned: null,
+      toPlan: null,
+      published: 0,
+    });
+  });
+
+  it("puts who is behind first, then A to Z, a hidden brand last", () => {
+    const of = (id: string, name: string, behind = false) =>
+      line({ brand_id: id, brand_name: name, behind });
+    expect(
+      monthPlans(
+        [of("1", "Beta"), of("2", "Alpha"), of("3", "Zeta", true)],
+        [{ brand_id: "4", posts_per_month_target: 1, brand: null }],
+        [],
+      ).map((p) => p.brand?.name ?? null),
+    ).toEqual(["Zeta", "Alpha", "Beta", null]);
   });
 });

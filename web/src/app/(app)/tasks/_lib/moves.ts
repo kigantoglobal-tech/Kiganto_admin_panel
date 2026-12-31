@@ -1,5 +1,6 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { isTop } from "@/lib/top";
+import { tasksAccess } from "./access";
 
 /**
  * Which status moves the task page offers (docs/02 F8, docs/04 §4). UI only:
@@ -39,6 +40,10 @@ export interface MoveContext {
   isAssigner: boolean;
   /** The signed-in person is the task's named reviewer. */
   isReviewer: boolean;
+  /** They check the assignee's work and nothing else on it (public.can_check_task). */
+  checks?: boolean;
+  /** The Head of Sales changes this task: they gave it, or it is one of their people's (public.can_head_task). */
+  heads?: boolean;
   role: AppRole;
 }
 
@@ -130,6 +135,17 @@ function assigneeMoves(ctx: MoveContext): Move[] {
   }
 }
 
+/** What the Head of Sales may do with a task they gave to another team (Q-50): the work and the decision are not theirs. */
+const GIVES: readonly TaskStatus[] = ["assigned", "cancelled"];
+
+/** What somebody may do who only checks the work (Q-48): no handing out, no cancelling. */
+const CHECKS: readonly TaskStatus[] = [
+  "under_review",
+  "approved",
+  "changes_requested",
+  "closed",
+];
+
 /** The approvers' decisions (the reviewer and the scope writers who are not the assignee). */
 function approverMoves(ctx: MoveContext): Move[] {
   const moves: Move[] = [];
@@ -176,8 +192,47 @@ export function availableMoves(ctx: MoveContext): Move[] {
       ),
     ];
   }
+  // The Head of Sales sees more tasks than they change, so not by the role.
+  if (ctx.role === "sales_head")
+    return approverMoves(ctx).filter(
+      (move) =>
+        (ctx.heads && (ctx.checks || GIVES.includes(move.to))) ||
+        (ctx.checks && CHECKS.includes(move.to)),
+    );
   if (ctx.isReviewer || APPROVER_ROLES.includes(ctx.role)) {
     return approverMoves(ctx);
   }
+  if (ctx.checks)
+    return approverMoves(ctx).filter((move) => CHECKS.includes(move.to));
   return [];
+}
+
+/**
+ * The moves on one task for the signed-in person. The roles that file no task
+ * make the assignee's moves on their own (D9 (a)), and decide on the work they
+ * check (Q-48).
+ */
+export function movesFor(
+  me: { person: { id: string }; role: AppRole },
+  task: {
+    status: TaskStatus;
+    assignee_id: string;
+    assigned_by: string;
+    reviewer_id: string | null;
+    checks?: boolean;
+    heads?: boolean;
+  },
+): Move[] {
+  const works = tasksAccess(me.role) === "work";
+  const isAssignee = task.assignee_id === me.person.id;
+  if (!works && !isAssignee && !task.checks) return [];
+  return availableMoves({
+    status: task.status,
+    isAssignee,
+    isAssigner: works && task.assigned_by === me.person.id,
+    isReviewer: works && task.reviewer_id === me.person.id,
+    checks: task.checks,
+    heads: task.heads,
+    role: me.role,
+  });
 }

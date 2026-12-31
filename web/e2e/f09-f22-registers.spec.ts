@@ -519,6 +519,13 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
         { id: decisionId },
       ),
     ).toBe(`${AM.person} ${BH.person} open none`);
+    // Whoever opens the register reads and writes the remarks on it (page key "decisions").
+    await am.goto("/decisions");
+    await am.getByRole("button", { name: /^Remarks on this page/ }).click();
+    await expect(
+      am.getByRole("dialog", { name: "Reviews and decisions" }),
+    ).toBeVisible();
+    await am.keyboard.press("Escape");
     // Who may set status and decision in the database is P1-T04b's column guard
     // (status and decision @founder/bh); the page offers the AM no decision.
 
@@ -528,16 +535,28 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
     await expect(row).toContainText(DECISION);
     await expect(row).toContainText(AM.display);
     await expectNoAxeViolations(bh, "/decisions");
-    await row.getByRole("link", { name: DECISION }).click();
-    await expect(bh).toHaveURL(new RegExp(`/decisions/${decisionId}$`));
+    await expect(row).toContainText(
+      "The client reads the monthly report late every time.",
+    );
+    // The short form opens in the row (P:1469).
+    await row.getByRole("link", { name: /^Mark decided/ }).click();
+    await expect(bh).toHaveURL(new RegExp(`decide=${decisionId}`));
     await bh
       .getByLabel("What was decided")
       .fill("Quarterly report from April, monthly one-page note.");
-    await expectNoAxeViolations(bh, "/decisions/[id]");
+    await expectNoAxeViolations(bh, "/decisions with an open form");
     await bh.getByRole("button", { name: "Decide", exact: true }).click();
-    await expect(
-      bh.getByRole("status").filter({ hasText: "Saved." }),
-    ).toBeVisible();
+    // It left the list of what waits; a line says so and leads to its page.
+    const answered = bh
+      .getByRole("status")
+      .filter({ hasText: `Decided: ${DECISION}` });
+    await expect(answered).toBeVisible();
+    await answered.getByRole("link", { name: DECISION }).click();
+    await expect(bh).toHaveURL(new RegExp(`/decisions/${decisionId}$`));
+    await expect(bh.getByLabel("What was decided")).toHaveValue(
+      "Quarterly report from April, monthly one-page note.",
+    );
+    await expectNoAxeViolations(bh, "/decisions/[id]");
     expect(
       localSql(
         `select status || ' ' || decision from public.decisions where id = :'id';`,
@@ -572,8 +591,8 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
       ),
     ).toBe(`decision ${decisionId}`);
 
-    // 3. The AM sees the answer.
-    await am.reload();
+    // 3. The AM sees the answer on the decision's page.
+    await am.goto(`/decisions/${decisionId}`);
     await expect(
       am.getByText("Quarterly report from April, monthly one-page note."),
     ).toBeVisible();

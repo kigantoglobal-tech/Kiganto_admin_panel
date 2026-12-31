@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackLink } from "@/components/layout/BackLink";
 import { redirect } from "next/navigation";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
 import {
@@ -12,25 +12,26 @@ import { seoAccess } from "@/app/(app)/agency/seo/_lib/model";
 import { BrandReports } from "@/app/(app)/reports/_components/BrandReports";
 import { studioAccess } from "@/app/(app)/studio/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page } from "@/components/data/Page";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
 import { BrandContent, showsBrandContent } from "../_components/BrandContent";
 import { BrandHistory } from "../_components/BrandHistory";
 import { BrandInfluencers } from "../_components/BrandInfluencers";
-import { BrandLinks } from "../_components/BrandLinks";
 import { BrandOverview } from "../_components/BrandOverview";
-import { BrandTabs } from "../_components/BrandParts";
+import { BrandPartTabs, BrandTabs } from "../_components/BrandParts";
 import { BrandStudio } from "../_components/BrandStudio";
 import { BrandWork } from "../_components/BrandWork";
-import { brandTabs, pickTab } from "../_lib/brand";
+import { brandParts, brandTabs, groupOf, pickTab } from "../_lib/brand";
 import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
 import { AdsTab } from "./_components/Ads";
 import { BudgetTab } from "./_components/Budget";
 import { CompetitorsTab } from "./_components/Competitors";
+import { ScopeTab } from "./_components/ScopeTab";
 
 /**
- * One brand (docs/02 F7, docs/09 §3): header, this brand's alerts and the
- * tabs. The header carries the brand's remark badge and is the anchor a deep
+ * One brand (docs/02 F7, docs/09 §3): this brand's alerts, its name and the
+ * five tabs, with the parts of a tab below them. The header carries the brand's remark badge and is the anchor a deep
  * link (?thread=) scrolls to and outlines (N2). A brand RLS does not return
  * shows the no-access panel with "Request access" (F17, P1-T17): only who
  * decides is sent to the browser, never the brand's name or anything else
@@ -59,12 +60,12 @@ export default async function BrandPage({
         reference={slug}
         canRequest={me.role !== "portal_admin"}
         actions={
-          <Link
+          <BackLink
             href="/brands"
             className="text-link text-sm font-medium underline underline-offset-4"
           >
             Back to brands
-          </Link>
+          </BackLink>
         }
       />
     );
@@ -99,52 +100,84 @@ export default async function BrandPage({
     ...(influencerAccess(me.role) ? [] : ["influencers"]),
     ...(studioAccess(me.role) ? [] : ["studio"]),
   ];
-  const tab = pickTab(
+  const part = pickTab(
     brand.kind,
     first(query.tab),
-    Boolean(from || to),
+    { workDates: Boolean(from || to), line: Boolean(first(query.line)) },
     hidden,
   );
+  const group = groupOf(part);
+  const { parts, others } = brandParts(
+    brand.kind,
+    part,
+    hidden,
+    header.services?.flatMap((s) => s.department ?? []) ?? null,
+  );
+  const tabs = brandTabs();
   return (
-    <div className="flex flex-col gap-6">
-      <BrandHeader brand={brand} data={header} />
-      <BrandAlerts
-        slug={brand.slug}
-        view={tab === "work" ? { tab, from, to } : { tab }}
-        alerts={header.alerts}
-      />
-      <BrandTabs
-        slug={brand.slug}
-        tabs={brandTabs(brand.kind, false, hidden)}
-        current={tab}
-      />
-      {/* A later tab: turn it on in _lib/brand.ts and add its panel here. */}
-      {tab === "overview" ? (
+    <Page>
+      <div className="flex min-w-0 flex-col gap-5">
+        <BrandAlerts
+          slug={brand.slug}
+          view={part === "work" ? { tab: part, from, to } : { tab: part }}
+          alerts={header.alerts}
+        />
+        <BrandHeader brand={brand} />
+        <div className="flex min-w-0 flex-col gap-2">
+          <BrandTabs
+            slug={brand.slug}
+            tabs={tabs}
+            current={group}
+            deeper={part !== group}
+          />
+          <BrandPartTabs
+            slug={brand.slug}
+            tab={tabs.find((one) => one.id === group)?.label ?? ""}
+            parts={parts}
+            others={others}
+            current={part}
+          />
+        </div>
+      </div>
+      {/* A new part: add it to PARTS in _lib/brand.ts and its panel here. */}
+      {part === "overview" ? (
         <BrandOverview
           me={me}
           brand={brand}
+          header={header}
           mayEdit={mayEdit}
+          // "Files and links" was a tab of its own until P5-B2.
+          editLinks={
+            first(query.edit) === "links" || first(query.tab) === "links"
+          }
           issueParam={first(query.issue)}
+        />
+      ) : null}
+      {part === "scope" ? (
+        <ScopeTab
+          me={me}
+          brand={brand}
+          services={header.services}
           lineParam={first(query.line)}
         />
       ) : null}
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
-      {tab === "work" ? (
+      {part === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
       ) : null}
-      {tab === "content" ? <BrandContent brand={brand} /> : null}
-      {tab === "seo" ? (
+      {part === "content" ? <BrandContent brand={brand} /> : null}
+      {part === "seo" ? (
         <BrandSeo brand={{ id: brand.id, name: brand.name }} />
       ) : null}
-      {tab === "ads" ? (
+      {part === "ads" ? (
         <AdsTab brand={brand} period={periodOf(first(query.period))} />
       ) : null}
-      {tab === "influencers" ? <BrandInfluencers brand={brand} /> : null}
-      {tab === "studio" ? <BrandStudio brand={brand} /> : null}
-      {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
-      {tab === "budget" ? <BudgetTab brand={brand} /> : null}
-      {tab === "reports" ? <BrandReports brand={brand} /> : null}
-      {tab === "billing" ? (
+      {part === "influencers" ? <BrandInfluencers brand={brand} /> : null}
+      {part === "studio" ? <BrandStudio brand={brand} /> : null}
+      {part === "competitors" ? <CompetitorsTab me={me} brand={brand} /> : null}
+      {part === "budget" ? <BudgetTab brand={brand} /> : null}
+      {part === "reports" ? <BrandReports brand={brand} /> : null}
+      {part === "billing" ? (
         <BrandBilling
           brand={{
             id: brand.id,
@@ -155,13 +188,10 @@ export default async function BrandPage({
           }}
         />
       ) : null}
-      {tab === "links" ? (
-        <BrandLinks me={me} brand={brand} mayEdit={mayEdit} />
-      ) : null}
-      {tab === "history" ? (
+      {part === "history" ? (
         <BrandHistory me={me} brand={brand} mayEdit={mayEdit} />
       ) : null}
-    </div>
+    </Page>
   );
 }
 

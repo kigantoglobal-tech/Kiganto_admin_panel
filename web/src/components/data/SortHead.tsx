@@ -9,18 +9,22 @@ export function SortHead<K extends string>({
   column,
   sort,
   href,
+  num = false,
 }: {
   label: string;
   column: K;
   sort: Sort<K> | null;
   /** The page's own address with this order. */
   href: (sort: string) => string;
+  /** Over numbers, so to the right. */
+  num?: boolean;
 }) {
   const on = sort?.key === column;
   const Icon = !on ? ChevronsUpDown : sort.down ? ArrowDown : ArrowUp;
   return (
     <th
       scope="col"
+      data-num={num ? "" : undefined}
       aria-sort={!on ? undefined : sort.down ? "descending" : "ascending"}
       className="px-3 py-2 font-medium"
     >

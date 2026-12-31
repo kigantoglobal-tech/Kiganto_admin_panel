@@ -60,6 +60,12 @@ Deno.test("a PDF declared as a PDF: read as the caller, then checked_mime set by
   assertEquals(f.calls[2], { fn: "service.markChecked", path: PATH, mime: "application/pdf" });
 });
 
+Deno.test("a file of a chat between people goes the same way", async () => {
+  const f = fakes();
+  const res = await handle(post({ path: PATH.replace("thread/", "chat/") }), f.deps);
+  assertEquals([res.status, f.calls.at(-1)?.path], [200, PATH.replace("thread/", "chat/")]);
+});
+
 Deno.test("HTML declared as a PNG: 422 with a plain message, the object removed, nothing marked", async () => {
   const f = fakes({ row: { name: "photo.png", mime: "image/png", checked_mime: null }, head: HTML });
   const res = await handle(post({ path: PATH }), f.deps);

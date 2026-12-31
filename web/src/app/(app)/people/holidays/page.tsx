@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { Card, TabLinks } from "../_components/PeopleParts";
@@ -37,15 +38,19 @@ export default async function HolidaysPage({
   const rows = (holidays ?? []).filter((row) => row.day.startsWith(year));
 
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">Holidays</h1>
-      <TabLinks
-        label="People tabs"
-        tabs={PEOPLE_TABS.filter(
-          (tab) => tab.id !== "joiners" || seesLeavers(me.role),
-        )}
-        current="holidays"
-      />
+    <Page>
+      <PageHead
+        title="Holidays"
+        lede="The company's days off, by year. Due times and daily updates skip them."
+      >
+        <TabLinks
+          label="People tabs"
+          tabs={PEOPLE_TABS.filter(
+            (tab) => tab.id !== "joiners" || seesLeavers(me.role),
+          )}
+          current="holidays"
+        />
+      </PageHead>
       <Card id="holidays-year" title={`Holidays in ${year}`}>
         {holidays === null ? (
           <ErrorState description="The holidays could not be loaded. Nothing was changed. Try again in a moment." />
@@ -116,6 +121,6 @@ export default async function HolidaysPage({
           </li>
         </ul>
       </Card>
-    </div>
+    </Page>
   );
 }

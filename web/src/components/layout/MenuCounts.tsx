@@ -102,6 +102,10 @@ export function MenuCountsProvider({
   );
 }
 
+/** A number in the menu: plain and red, at the end of the line; folded, a dot on the corner. */
+export const MENU_NUMBER =
+  "text-status-critical sidebar-collapsed:absolute sidebar-collapsed:top-0.5 sidebar-collapsed:right-0.5 sidebar-collapsed:size-2 sidebar-collapsed:rounded-full sidebar-collapsed:bg-destructive ml-auto shrink-0 text-xs font-semibold tabular-nums";
+
 /**
  * The number inside a menu link, for the eye. The link keeps its plain name;
  * WaitingWords says the number beside it, and the link points there
@@ -109,11 +113,7 @@ export function MenuCountsProvider({
  */
 export function WaitingCount({ count }: { count: number }) {
   return (
-    <span
-      aria-hidden="true"
-      data-waiting={count}
-      className="text-muted-foreground bg-muted sidebar-collapsed:absolute sidebar-collapsed:top-1 sidebar-collapsed:right-1 sidebar-collapsed:size-2 sidebar-collapsed:min-w-0 sidebar-collapsed:p-0 sidebar-collapsed:bg-primary ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums"
-    >
+    <span aria-hidden="true" data-waiting={count} className={MENU_NUMBER}>
       <span className="sidebar-collapsed:sr-only">
         {count >= 100 ? "99+" : count}
       </span>

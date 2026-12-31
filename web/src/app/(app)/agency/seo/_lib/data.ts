@@ -4,6 +4,7 @@ import {
   type PersonEmbed,
   type PersonRef,
 } from "@/app/(app)/decisions/_lib/registers";
+import type { ChipLink } from "@/components/data/LinkChips";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
@@ -46,13 +47,32 @@ export interface Site {
   ga4_synced_at: string | null;
   ga4_error: string | null;
 }
+/** An open issue the client's month is about, for the next action of a website. */
+export interface PriorityIssue {
+  id: string;
+  title: string;
+  due_on: string | null;
+  owner_id: string | null;
+  owner: PersonRef | null;
+}
 export interface SiteRow extends Site {
   numbers: Numbers | null;
+  /** Open and marked as priority, the oldest first. */
+  priorities: PriorityIssue[];
+  /** The brand's saved links to Search Console and Google Analytics. */
+  links: ChipLink[];
 }
 
 const SITE =
   "id, brand_id, domain, gsc_property, ga4_property_id, owner_id, gsc_synced_at, gsc_error, ga4_synced_at, ga4_error, " +
   `brand:brands(id, slug, name), owner:people!seo_sites_owner_id_fkey(${PERSON_EMBED})`;
+const SITE_ROW =
+  `${SITE}, tools:brands(links:brand_links(id, kind, label, url)), ` +
+  `priorities:seo_issues(id, title, due_on, owner_id, owner:people!seo_issues_owner_id_fkey(${PERSON_EMBED}))`;
+type RawRow = Raw<Site> & {
+  tools: { links: ChipLink[] } | null;
+  priorities: Raw<PriorityIssue>[];
+};
 type Raw<T> = Omit<T, "owner"> & { owner: PersonEmbed | null };
 const withOwner = <T extends { owner: PersonRef | null }>(row: Raw<T>) =>
   ({ ...row, owner: person(row.owner) }) as T;
@@ -66,7 +86,15 @@ export async function loadSites(scope: Scope): Promise<SiteRow[] | null> {
   const supabase = await createClient();
   const brand = scope && "brand" in scope ? scope.brand : null;
   const site = scope && "site" in scope ? scope.site : null;
-  let query = supabase.from("seo_sites").select(SITE);
+  let query = supabase
+    .from("seo_sites")
+    .select(SITE_ROW)
+    .in("tools.links.kind", ["search_console", "google_analytics"])
+    .is("tools.links.archived_at", null)
+    .eq("priorities.priority", true)
+    .in("priorities.status", [...OPEN_STATUSES])
+    .order("found_on", { referencedTable: "priorities", nullsFirst: false })
+    .order("created_at", { referencedTable: "priorities" });
   if (brand) query = query.eq("brand_id", brand);
   if (site) query = query.eq("id", site);
   const [sites, numbers] = await Promise.all([
@@ -80,10 +108,34 @@ export async function loadSites(scope: Scope): Promise<SiteRow[] | null> {
   const bySite = new Map(
     (numbers.data as Numbers[]).map((n) => [n.site_id, n]),
   );
-  return (sites.data as unknown as Raw<Site>[]).map((row) => ({
-    ...withOwner<Site>(row),
-    numbers: bySite.get(row.id) ?? null,
-  }));
+  return (sites.data as unknown as RawRow[]).map(
+    ({ tools, priorities, ...row }) => ({
+      ...withOwner<Site>(row),
+      numbers: bySite.get(row.id) ?? null,
+      priorities: priorities.map((issue) => withOwner<PriorityIssue>(issue)),
+      links: tools?.links ?? [],
+    }),
+  );
+}
+
+/** Clicks of each day the reader sees; a day that was not read is not in it. null: could not be read. */
+export async function loadClicks(
+  siteId: string,
+  from: string,
+  to: string,
+): Promise<Map<string, number> | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("seo_metrics_daily")
+    .select("date, clicks")
+    .eq("site_id", siteId)
+    .gte("date", from)
+    .lte("date", to)
+    .not("clicks", "is", null)
+    .limit(100);
+  if (error || !data) return null;
+  return new Map(data.map((day) => [day.date, Number(day.clicks)]));
 }
 
 /** What this person may do on a site, as the database answers it. null: it could not say. */

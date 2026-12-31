@@ -1,5 +1,7 @@
 import { requireMe } from "@/lib/auth/require-me";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import {
   type DirectoryRow,
   type HrRequestRow,
@@ -62,6 +64,8 @@ const byName = (rows: { id: string; name: string }[] | null) =>
 export interface Directory {
   rows: DirectoryRow[];
   departments: Place[];
+  /** Every unit, in the order of the menu, also one without people. */
+  units: Place[];
   cut: boolean;
 }
 
@@ -76,13 +80,13 @@ export async function loadDirectory(): Promise<Directory | null> {
       )
       .order("full_name")
       .limit(PEOPLE_LIMIT),
-    supabase.from("business_units").select("id, name"),
-    supabase.from("departments").select("id, name").order("name"),
+    supabase.from("business_units").select("id, name").order("sort"),
+    supabase.from("departments").select("id, code, name"),
   ]);
   if (people.error || units.error || departments.error || !people.data)
     return null;
   const unit = byName(units.data);
-  const department = byName(departments.data);
+  const department = byName(inMenuOrder(departments.data ?? []));
   const person = new Map(
     people.data.map((p) => [p.id as string, nameOf(p as NameRow)]),
   );
@@ -107,8 +111,35 @@ export async function loadDirectory(): Promise<Directory | null> {
       location: p.location,
     })),
     departments: [...department.values()],
+    units: [...unit.values()],
     cut: people.data.length >= PEOPLE_LIMIT,
   };
+}
+
+/**
+ * HR: who has handed in their joining documents, as the joining checklist says
+ * it (its item follows the mark in the private details, 28_people). Somebody
+ * without a checklist is not in it: that is not known, not missing. The private
+ * details themselves are never read for a list.
+ */
+export async function loadRecordMarks(): Promise<Map<string, boolean> | null> {
+  const me = await requireMe();
+  if (me.role !== "hr") return null;
+  const supabase = await createClient();
+  const items = await readAll((from, to) =>
+    supabase
+      .from("employee_onboarding_items")
+      .select("person_id, item, done_at")
+      .like("item", "Joining documents%")
+      .order("id")
+      .range(from, to),
+  );
+  if (!items || items.cut) return null;
+  return new Map(
+    items.rows
+      .filter((i) => isDocumentsItem(i.item))
+      .map((i) => [i.person_id, i.done_at !== null]),
+  );
 }
 
 const PERSON_COLUMNS =

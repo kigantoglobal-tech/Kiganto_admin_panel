@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-122 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+129 tables, 81 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -15,7 +15,7 @@
 | `app_role` | founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec, sales_ops, account_manager, team_lead, employee, hr, talent, finance, portal_admin | One role per person; extra reach comes from access_grants. |
 | `employment_status` | onboarding, active, on_leave, notice, exited |  |
 | `employment_type` | full_time, part_time, intern, contract, consultant |  |
-| `brand_kind` | client, internal | internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue. |
+| `brand_kind` | client, internal | internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue. |
 | `brand_status` | onboarding, active, paused, notice, churned |  |
 | `health` | green, amber, red |  |
 | `member_role` | account_manager, team_lead, executor, reviewer, observer |  |
@@ -29,6 +29,7 @@
 | `call_kind` | sales_call, c1, c2, growth_plan, negotiation, account_review |  |
 | `call_status` | scheduled, completed, no_show, cancelled, rescheduled |  |
 | `proposal_status` | drafting, in_review, approved, sent, revised, accepted, rejected, expired |  |
+| `pitch_outcome` | waiting, accepted, declined, cancelled | cancelled = logged by mistake; a pitch is never deleted. |
 | `contact_channel` | call, email, whatsapp, meeting, other |  |
 | `checklist_status` | pending, done, not_applicable |  |
 | `invoice_kind` | pro_forma, tax_invoice, credit_note |  |
@@ -41,6 +42,7 @@
 | `task_status` | draft, assigned, acknowledged, in_progress, blocked, submitted, under_review, changes_requested, approved, closed, cancelled | From the blueprint, section 5.2. |
 | `priority` | low, normal, high, urgent |  |
 | `effort` | xs, s, m, l, xl | Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same. |
+| `recurring_receiver` | lead, person, role, brand_managers | Who gets the tasks of recurring work: the lead of the department; one person; everybody who has a role; the Account Manager of each active client brand, one task for each brand. |
 | `task_source` | manual, remark, alert, decision, template, recurring, improvement, import |  |
 | `review_decision` | approved, changes_requested, rejected |  |
 | `blocker_status` | open, resolved, cancelled |  |
@@ -72,11 +74,13 @@
 | `thread_status` | open, answered, done_check, resolved, reopened, cancelled | Overdue is derived: due_at < now() and status in (open, reopened). |
 | `message_kind` | message, system |  |
 | `participant_role` | raiser, assignee, mentioned, watcher |  |
+| `chat_kind` | direct, group | direct: exactly one for two people; group: has a name and an owner (Q-51). |
+| `chat_role` | owner, member | The owner of a group renames it and adds and removes people. |
 | `notif_priority` | low, normal, high, critical |  |
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
 | `access_status` | pending, approved, declined, expired, revoked, withdrawn |  |
 | `scope_type` | unit, department, brand, project |  |
-| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push |  |
+| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push, brevo |  |
 | `run_status` | running, ok, partial, failed |  |
 | `delivery_state` | waiting, sending, sent, skipped, failed, provider_off | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be. |
 | `import_status` | validating, ready, applied, failed, cancelled |  |
@@ -85,6 +89,9 @@
 | `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member, hr_role | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
 | `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
+| `sheet_file_status` | looking, connected, failed, off | A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off |
+| `sheet_tab_status` | found, checking, ready, first, live, stopped, off | One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used |
+| `sheet_row_status` | saved, incomplete, waiting, refused, gone | One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays) |
 | `sheet_column_type` | text, number, money, date, yes_no, list |  |
 
 ## Tables by module
@@ -92,7 +99,7 @@
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
 - **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`whatsapp_stops`](#whatsapp-stops), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
-- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
+- **Sales:** [`service_pitches`](#service-pitches), [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
 - **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
@@ -105,8 +112,8 @@
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
 - **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps), [`handovers`](#handovers)
-- **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
-- **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
+- **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`chats`](#chats), [`chat_members`](#chat-members), [`chat_messages`](#chat-messages), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
+- **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`sheet_files`](#sheet-files), [`sheet_tabs`](#sheet-tabs), [`sheet_rows`](#sheet-rows), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
 
 ## Organisation
 
@@ -121,7 +128,7 @@ The four teams plus shared functions and management.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Portal Admin (IT) | agency, studio, ai_studio, tech, shared, management |
-| `name` | text | required, imp | Portal Admin (IT) | Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management |
+| `name` | text | required, imp | Portal Admin (IT) | Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management |
 | `tagline` | text | imp | Portal Admin (IT) | e.g. Discover. Market. Grow. |
 | `head_person_id` | uuid | imp, → `people` | Founder, Business Head | Business-unit head where one exists (Digital Marketing Head for Agency) |
 | `active` | boolean | default `true` | Portal Admin (IT) | Hidden from pickers when false |
@@ -378,7 +385,7 @@ Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on ev
 Who works on which brand, with history kept (to_date set, never deleted).
 
 - **Updated:** When staffing changes
-- **Who can see it (RLS):** Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people of a unit they head (or their home unit, never management) to brands with a live contract line of that unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).
+- **Who can see it (RLS):** Same as the brand. Written by the brand's writers; the Operations Head also assigns people of every unit that works for clients (user decision 2026-12-28), the Digital Marketing Head people of a unit they head (or their home unit, never management), to brands with a live contract line of that same unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).
 - **Unique where to_date is null:** (brand_id, person_id, department_id)
 - **Import template:** `templates/import/brand_members.csv`
 
@@ -583,6 +590,27 @@ Planned vs delivered per SOW line per month. delivered_qty is counted from linke
 | `note` | text |  | Team Lead (department head) | Why it is behind |
 
 ## Sales
+
+### service_pitches
+
+Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).
+
+- **Updated:** When a service is offered
+- **Who can see it (RLS):** Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.
+- **Unique where outcome = 'waiting' and service_id is not null:** (brand_id, service_id)
+- **Unique where outcome = 'waiting' and service_id is null:** (brand_id, department_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `brand_id` | uuid | required, → `brands` | Head of Sales, Account Manager | Brand it was offered to |
+| `department_id` | uuid | required, → `departments` | Head of Sales, Account Manager | Team that would do the work: one column of the matrix |
+| `service_id` | uuid | → `services` | Head of Sales, Account Manager | The one service offered, of that team; empty = its work in general |
+| `pitched_by` | uuid | required, → `people` | System (computed or set automatically) | Who offered it: whoever logs it |
+| `pitched_on` | date | required, default `current_date` | Head of Sales, Account Manager | Day it was offered; not after today |
+| `outcome` | enum pitch_outcome | required, default `'waiting'` | Head of Sales, Account Manager | waiting, accepted, declined, cancelled |
+| `outcome_by` | uuid | → `people` | System (computed or set automatically) | Who set the outcome |
+| `outcome_at` | timestamptz |  | System (computed or set automatically) | When |
+| `note` | text |  | Head of Sales, Account Manager | What was offered or answered |
 
 ### opportunities
 
@@ -968,10 +996,13 @@ Reusable checklists and recurring work (monthly SEO report, onboarding, campaign
 | `service_id` | uuid | imp, → `services` | Team Lead (department head) | Service |
 | `items` | jsonb | required, imp | Team Lead (department head) | [{title, effort, offset_days, reviewer_role}] |
 | `recurrence` | text | imp | Team Lead (department head) | RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 |
-| `brand_id` | uuid | → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
-| `instructions` | text |  | Team Lead (department head) | What to do; every task it makes gets a copy |
-| `due_time` | time |  | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
-| `starts_on` | date |  | Team Lead (department head) | First day; nothing is made for a day before it |
+| `gives_to` | enum recurring_receiver | required, imp, default `'lead'` | Team Lead (department head) | Who gets the tasks: lead, person, role or brand_managers |
+| `person_id` | uuid | imp, → `people` | Team Lead (department head) | With person: who; somebody of the department when there is one |
+| `for_role` | enum app_role | imp | Team Lead (department head) | With role: everybody who has it, in the department when there is one |
+| `brand_id` | uuid | imp, → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
+| `instructions` | text | imp | Team Lead (department head) | What to do; every task it makes gets a copy |
+| `due_time` | time | imp | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
+| `starts_on` | date | imp | Team Lead (department head) | First day; nothing is made for a day before it |
 | `active` | boolean | default `true` | Team Lead (department head) | On or off |
 
 ### blockers
@@ -1003,6 +1034,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 
 - **Updated:** When work crosses departments
 - **Who can see it (RLS):** Both departments, their managers, Operations Head, Founder, Business Head.
+- **Unique where status in ('requested', 'accepted'):** (ad_creative_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1018,6 +1050,8 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
 | `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
+| `ad_creative_id` | uuid | → `ad_creatives` | Team Lead (department head), Employee | Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) |
+| `not_needed` | boolean | required, default `false` | System (computed or set automatically) | Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02) |
 
 ### reviews
 
@@ -1816,7 +1850,7 @@ Each contact a client report goes to, per channel, and what became of it. No add
 | `next_at` | timestamptz |  | System (computed or set automatically) | Earliest next look, or until when the run that is sending holds it |
 | `address_key` | text |  | System (computed or set automatically) | SHA-256 of the address or number it goes to, so that one address gets a report once |
 | `detail` | text |  | System (computed or set automatically) | Why it was skipped or failed; a short code, never personal data |
-| `provider` | text |  | System (computed or set automatically) | The service that took it: gmail, resend or whatsapp_cloud |
+| `provider` | text |  | System (computed or set automatically) | The service that took it: brevo, gmail, resend or whatsapp_cloud |
 | `message_key` | text |  | System (computed or set automatically) | SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status |
 | `sent_at` | timestamptz |  | System (computed or set automatically) | Handed to the service |
 | `delivered_at` | timestamptz |  | System (computed or set automatically) | WhatsApp says it arrived |
@@ -1865,6 +1899,10 @@ KPI catalogue (generated from spec/kpis.json; changes are audited).
 | `cadence` | enum period_type | required | System (computed or set automatically) | Review cadence |
 | `weight` | numeric(5,2) |  | Founder, Business Head | Weight in the role scorecard (to confirm) |
 | `active` | boolean | default `false` | Founder, Business Head | Activated after target and baseline are set |
+| `evidence` | text |  | System (computed or set automatically) | Where the evidence comes from, in plain words |
+| `cadence_text` | text |  | System (computed or set automatically) | How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in |
+| `sort` | int |  | System (computed or set automatically) | Place on the scorecard |
+| `retired` | boolean | required, default `false` | System (computed or set automatically) | On no scorecard any more; its old numbers stay |
 
 ### kpi_targets
 
@@ -2410,6 +2448,60 @@ Quick reactions: acknowledged, thumbs up, looking. One for each person on a mess
 | `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes; none when it was taken back |
 | `thread_id` | uuid | → `threads` | System (computed or set automatically) | The remark of the message: an open chat listens by it |
 
+### chats
+
+A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.
+
+- **Updated:** Any time
+- **Who can see it (RLS):** Only the people who are in it now. Not the Founder, not HR, not the Portal Admin; not in the audit log, the search, an export or the digest.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `kind` | enum chat_kind | required | Employee | direct or group |
+| `name` | text |  | Employee | Name of a group, 1 to 80 characters; empty for a direct chat |
+| `direct_key` | text | unique | System (computed or set automatically) | The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group |
+| `last_message_at` | timestamptz |  | System (computed or set automatically) | Sorting |
+
+### chat_members
+
+Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.
+
+- **Updated:** Automatic
+- **Who can see it (RLS):** Only the people who are in the chat now.
+- **Primary key:** (chat_id, person_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `chat_id` | uuid | required, → `chats` | System (computed or set automatically) | Chat |
+| `person_id` | uuid | required, → `people` | Employee | Person |
+| `role` | enum chat_role | required, default `'member'` | System (computed or set automatically) | owner or member |
+| `joined_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When they came in, the last time; the longest in the group follows an owner who leaves |
+| `left_at` | timestamptz |  | System (computed or set automatically) | When they left or were removed; from then on they read nothing of it |
+| `last_read_at` | timestamptz |  | System (computed or set automatically) | Unread counts |
+| `muted` | boolean | required, default `false` | Employee | Told only when somebody mentions them |
+
+### chat_messages
+
+Messages in a chat. Edits keep the original; removal leaves a marker.
+
+- **Updated:** Any time
+- **Who can see it (RLS):** Only the people who are in the chat now.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `chat_id` | uuid | required, → `chats` | System (computed or set automatically) | Chat |
+| `author_id` | uuid | required, → `people` | System (computed or set automatically) | Author |
+| `body` | text | required | Employee | Text (plain text with @mentions and links) |
+| `mentions` | uuid[] |  | System (computed or set automatically) | Mentioned people, all of them in the chat |
+| `attachments` | jsonb |  | Employee | [{name, url}] links or storage paths |
+| `reply_to_id` | uuid | → `chat_messages` | Employee | The message it answers, in the same chat |
+| `kind` | enum message_kind | required, default `'message'` | System (computed or set automatically) | message or system (who came, left, renamed) |
+| `system_event` | text |  | System (computed or set automatically) | created, renamed, added, removed, left, owner |
+| `edited_at` | timestamptz |  | System (computed or set automatically) | Last edit |
+| `original_body` | text |  | System (computed or set automatically) | Body before the first edit; everyone in the chat can look at it |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | Soft removal |
+| `removed_content` | jsonb |  | System (computed or set automatically) | What a removed message said: {body, original_body, attachments}. Nobody signed in reads it |
+
 ### notifications
 
 One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.
@@ -2684,6 +2776,98 @@ CSV imports from the templates in templates/import.
 | `applied_at` | timestamptz |  | System (computed or set automatically) | Applied |
 | `file_sha256` | text |  | System (computed or set automatically) | SHA-256 of the checked file (apply must send the same file) |
 
+### sheet_files
+
+Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.
+
+- **Updated:** When a sheet is connected; then live
+- **Who can see it (RLS):** Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `file_id` | text | required, unique | System (computed or set automatically) | Google's id of the file, from its link |
+| `title` | text |  | System (computed or set automatically) | Its name in Google Drive |
+| `status` | enum sheet_file_status | required, default `'looking'` | System (computed or set automatically) | Lifecycle |
+| `connected_by` | uuid | required, → `people` | System (computed or set automatically) | Who pasted the link |
+| `error` | text |  | System (computed or set automatically) | Why it cannot be read, a short code (never a provider's text) |
+| `fails` | int | required, default `0` | System (computed or set automatically) | Failed reads in a row |
+| `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last good look |
+| `last_change_at` | timestamptz |  | System (computed or set automatically) | Last look that found something new; it is looked at more often for a while after |
+| `next_look_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it is read again at the latest |
+| `touched_at` | timestamptz |  | System (computed or set automatically) | When Google last said that it changed |
+| `busy_until` | timestamptz |  | System (computed or set automatically) | A run is reading it, until then at the latest |
+| `run_id` | uuid |  | System (computed or set automatically) | That run; one that lost its turn writes nothing |
+| `share_note` | text |  | System (computed or set automatically) | Who can write in it, in words, as Google says it |
+| `share_warning` | text |  | System (computed or set automatically) | Whoever can open it reads more there than in the panel: which tabs, and who |
+| `prepare` | text[] |  | System (computed or set automatically) | Kinds whose tabs are still to be made in it |
+| `shared` | jsonb |  | System (computed or set automatically) | Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it |
+| `channel_id` | uuid |  | System (computed or set automatically) | Google's notice channel for it |
+| `channel_until` | timestamptz |  | System (computed or set automatically) | When that channel ends; a new one is made before |
+
+### sheet_tabs
+
+One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.
+
+- **Updated:** When a sheet is connected; then live
+- **Who can see it (RLS):** Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.
+- **Unique:** (file_id, gid)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `file_id` | uuid | required, → `sheet_files` | System (computed or set automatically) | File |
+| `gid` | bigint | required | System (computed or set automatically) | Google's number of the tab; it stays when the tab is renamed or moved |
+| `title` | text | required | System (computed or set automatically) | Its name |
+| `kind` | text |  | Founder, Business Head, Portal Admin (IT) | What its rows are: a kind of private.sheet_kinds() |
+| `department_id` | uuid | → `departments` | Founder, Business Head, Portal Admin (IT) | Team; used when a new row leaves department_code empty |
+| `person_id` | uuid | → `people` | Founder, Business Head, Portal Admin (IT) | Whose rights it has |
+| `person_role` | enum app_role |  | System (computed or set automatically) | Their role when they pressed Take over; another role stops the tab |
+| `status` | enum sheet_tab_status | required, default `'found'` | System (computed or set automatically) | Lifecycle |
+| `stopped_for` | text |  | System (computed or set automatically) | Why it stopped, in plain words |
+| `header` | text[] |  | System (computed or set automatically) | Its first row as last read |
+| `notes` | jsonb |  | System (computed or set automatically) | What was recognised in the header: {used, unused, missing, problem} |
+| `preview` | jsonb |  | System (computed or set automatically) | The first rows as checked before the take-over: {rows, ok, problems} |
+| `rows_total` | int | required, default `0` | System (computed or set automatically) | Rows with something in them at the last read |
+| `content_hash` | text |  | System (computed or set automatically) | SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it |
+| `started_at` | timestamptz |  | System (computed or set automatically) | When Take over was pressed |
+| `leaders` | jsonb |  | System (computed or set automatically) | The people with a leading role that were named and confirmed with it: [{row, email, name, role}] |
+| `tried_at` | timestamptz |  | System (computed or set automatically) | When the waiting and refused rows were last tried |
+| `saved_at` | timestamptz |  | System (computed or set automatically) | Last time a row of it was saved |
+| `laid_out` | boolean | required, default `false` | System (computed or set automatically) | The state and id columns are in the sheet |
+| `lists_hash` | text |  | System (computed or set automatically) | Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added |
+
+### sheet_rows
+
+Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.
+
+- **Updated:** Live
+- **Who can see it (RLS):** As the tab, without the cells. Written by the system only.
+- **Unique:** (tab_id, row_key)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `tab_id` | uuid | required, → `sheet_tabs` | System (computed or set automatically) | Tab |
+| `row_key` | text | required | System (computed or set automatically) | The id in the hidden column. Nobody signed in reads it |
+| `row_no` | int |  | System (computed or set automatically) | Row number at the last read |
+| `record_id` | uuid |  | System (computed or set automatically) | The record |
+| `status` | enum sheet_row_status | required, default `'incomplete'` | System (computed or set automatically) | Lifecycle |
+| `message` | text |  | System (computed or set automatically) | What is wrong, or what was kept, in plain words; the same as in the sheet |
+| `since` | timestamptz |  | System (computed or set automatically) | When it was first refused or began to wait |
+| `saved_at` | timestamptz |  | System (computed or set automatically) | Last saved |
+| `cells` | jsonb |  | System (computed or set automatically) | The cells as sheet and panel last agreed, by heading. Nobody signed in reads it |
+| `seen` | jsonb |  | System (computed or set automatically) | The cells as last read. Nobody signed in reads it |
+| `seen_hash` | text |  | System (computed or set automatically) | Hash of the row as last read. Nobody signed in reads it |
+| `panel` | jsonb |  | System (computed or set automatically) | The record's values as they last agreed, by column. Nobody signed in reads it |
+| `panel_at` | timestamptz |  | System (computed or set automatically) | Up to when the panel's own changes were compared |
+| `owed` | jsonb |  | System (computed or set automatically) | Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it |
+| `gone_at` | timestamptz |  | System (computed or set automatically) | When the row was no longer in the sheet; the record stays (G-02) |
+| `held` | boolean | required, default `false` | System (computed or set automatically) | Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right |
+| `same_as` | uuid |  | System (computed or set automatically) | A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one |
+| `answer` | text |  | System (computed or set automatically) | What they said: same or other |
+| `not_same` | uuid[] |  | System (computed or set automatically) | Records of which somebody said that this row is not one |
+| `held_text` | jsonb |  | System (computed or set automatically) | What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it |
+| `choices` | jsonb |  | System (computed or set automatically) | The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer |
+| `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
+
 ### settings
 
 Company settings: thresholds, cut-offs, billing rules, report time.
@@ -2733,3 +2917,4 @@ Every change: who, what, before and after. Append-only.
 | `before` | jsonb |  | System (computed or set automatically) | Before (restricted fields masked) |
 | `after` | jsonb |  | System (computed or set automatically) | After (restricted fields masked) |
 | `ip` | inet |  | System (computed or set automatically) | Address |
+| `source` | text |  | System (computed or set automatically) | Where it was changed when not in the panel: the Google Sheet and its tab (Q-49) |

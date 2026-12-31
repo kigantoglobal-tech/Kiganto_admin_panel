@@ -2,7 +2,7 @@
 
 # Alert rules
 
-46 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
+47 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
 
 | Code | Alert | Raised when | First to | Escalates to | Severity | Runs | Clears when |
 |---|---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@
 | `daily_update_missing` | Daily update missing | No daily update by the cut-off on a working day for someone who must submit. | Person (reminder 12:30) | Team Lead next morning 09:30. | low | 12:30 reminder, 18:30 mark | Update submitted. |
 | `weekly_summary_missing` | Weekly summary missing | Team Lead has not submitted the weekly department summary by Monday 11:00. | Team Lead | Operations Head or Digital Marketing Head, then Business Head. | medium | Monday 11:00 | Summary submitted. |
 | `blocker_unowned` | Blocker without owner or review date | Open blocker missing owner, next action or review date for 24 hours. | Team Lead | Operations Head | medium | Hourly | Fields filled or blocker resolved. |
-| `handoff_not_accepted` | Handoff not accepted | Handoff requested and not accepted within 1 working day, or past due_on. | Receiving Team Lead | Operations Head | medium | Hourly | Accepted, declined or done. |
+| `handoff_not_accepted` | Handoff not accepted | Handoff requested and not accepted within 1 working day, or past due_on. | Receiving Team Lead; for Sales and Sales Operations the Head of Sales | Operations Head | medium | Hourly | Accepted, declined or done. |
 | `remark_overdue` | Remark not answered | Thread with an assignee past due_at with status open or reopened. | Assignee | Their manager after 24 hours; the raiser sees it as overdue. | medium; high for escalation type | Every 15 min | Assignee replies, marks done, or the raiser resolves. |
 | `decision_overdue` | Decision overdue | Open decision past required_by, or a deferred one past its new day. | Decider | Founder (if the decider is the Business Head). | high | Daily 09:00 | Decided, deferred with a new date, or cancelled. |
 | `call_unclaimed` | Call with no owner | C1, C2 or growth-plan call within 24 hours with no owner. | Head of Sales | Business Head after 4 hours. | high | Hourly | Someone claims it. |
@@ -27,6 +27,7 @@
 | `invoice_not_sent` | Invoice not sent | This month's invoice not sent by the 5th for an active client. | Account Manager | Head of Sales, Business Head | high | 5th 10:00, then daily | Marked sent or synced as sent. |
 | `invoice_unpaid` | Invoice unpaid | Sent invoice past due_on and not paid. | Account Manager | Business Head after 7 days; Founder after 30. | high | Daily 10:00 | Paid or voided. |
 | `renewal_due` | Renewal due | Contract renewal within 30 days and no account review held in the last 60 days. | Account Manager | Head of Sales | medium | Daily 09:00 | Review held or contract renewed. |
+| `client_issue_raised` | New client issue | A client issue is written down, or opened again, and nobody has answered it. | Issue owner, Business Head and Founder | None: when the answer is late, client_issue_sla takes its place. | medium | At once; every 15 min | The client is answered, the issue is cancelled, or the answer is late. |
 | `client_issue_sla` | Client issue past SLA | Client issue not responded by due_at. | Issue owner | Account Manager, then Digital Marketing Head or Operations Head. | high | Every 15 min | Responded. |
 | `brand_health_red` | Brand turned red | Brand health set to red, or amber for 14 days. | Account Manager | Business Head and Founder | high | On change; daily | Health back to green or amber within 14 days. |
 | `ad_spend_cap` | Ad spend near or over cap | Today's spend at 85% (medium) or 100% (high) of daily_cap. | Ads owner | Digital Marketing Head at 100%. | medium; high at 100% | Hourly | Next day, or cap raised. |
@@ -35,7 +36,7 @@
 | `ad_account_disconnected` | Ad account disconnected | connection_status is token_expired, access_removed, payment_issue or disconnected. | Ads owner and Portal Admin | Digital Marketing Head | high | On sync | Status back to connected. |
 | `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Performance Ads Team Lead. Studio gets the replacement brief as a handoff. | low | Daily 08:00 | Ad paused or replaced. |
 | `tracking_check_due` | Tracking check due | An account with a priority campaign that is running has had no tracking check for 7 days. | Ads owner | Performance Ads Team Lead | medium | Daily 08:00 | A tracking check is recorded, or no priority campaign is running. |
-| `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
+| `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
 | `posts_behind_plan` | Posts behind plan | Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days. | Social owner | Social Team Lead after 1 day; Digital Marketing Head after 3. | medium | Daily 10:00 | Back on plan. |
 | `qc_skipped` | Published without QC | A post is live, scheduled or published without a passed QC. | Social Team Lead | Digital Marketing Head after 1 day | high | On change | QC recorded after the fact with a reason. |
 | `client_report_not_sent` | Client report not sent | Daily report not sent 15 minutes after due_at, or monthly report past due. | Account Manager | Digital Marketing Head | high | Every 15 min | Sent. |
@@ -49,8 +50,8 @@
 | `setup_request_pending` | Setup approval waiting | A setup request from the New joiner panel pending more than 1 working day. | Approver | Business Head | medium | Hourly | Approved or declined. |
 | `joiner_setup_stale` | Joiner sheet still a draft | A joiner sheet is still a draft 2 working days before its joining date. | HR | Business Head | medium | Daily 10:00 | Created or cancelled. |
 | `work_sheet_not_made` | Google Sheet not made yet | The person was asked to make their Google Sheet and has not, 1 working day after first sign-in. | The person | HR | low | Daily 10:00 | Sheet made, or HR sets it to none. |
-| `work_sheet_sync_failed` | Google Sheet cannot be read | Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed). | Portal Admin | HR | medium | Every 15 min | Next good read. |
-| `work_sheet_rows_invalid` | Rows in a Google Sheet could not be read | At the last read, rows failed checks: a required cell is empty or a value has the wrong type. | The person | Their manager after 1 working day | low | Every 15 min | All rows pass. |
+| `work_sheet_sync_failed` | Google Sheet cannot be read | A connected Google Sheet failed 3 times in a row (unshared, deleted, the key withdrawn), or one of its tabs stopped (heading gone, the person left or has another role). | Portal Admin | Business Head | medium | Every 15 min, and at once when it happens | Next good read, or the sheet is taken off. |
+| `work_sheet_rows_invalid` | Rows in a Google Sheet could not be read | Rows of a connected Google Sheet are refused or wait for more than 15 minutes: a value is wrong, or what they refer to is not there. | The person the sheet acts for | Their manager after 1 working day | low | Every 15 min | All rows are saved. |
 | `capacity_overload` | Person overloaded | Open effort points above 120% of capacity for 2 weeks. | Team Lead | Operations Head; feeds hiring requests. | low | Monday 09:00 | Back under 120%. |
 
 ## Notification kinds and default channels
@@ -63,6 +64,8 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `remark_escalation` | critical | yes | now | critical only, opt-in | no | An escalation was raised to you or your report |
 | `remark_reply` | normal | yes | digest | no | yes | Someone replied on a thread you are in |
 | `remark_mention` | high | yes | if_unread | no | no | You were @mentioned |
+| `chat_message` | normal | yes | none | no | yes | Someone wrote to you, or in a group you are in |
+| `chat_mention` | high | yes | none | no | no | You were @mentioned in a chat |
 | `remark_done_check` | high | yes | if_unread | no | no | The owner marked your remark done; please check |
 | `remark_resolved` | low | no | none | no | yes | Your remark was resolved |
 | `remark_reopened` | high | yes | if_unread | no | no | A remark you own was reopened |

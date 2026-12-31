@@ -74,7 +74,7 @@ jobs:
         # git diff misses generated files that were never committed, so untracked files fail too.
         run: |
           python spec/spec.py
-          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema)
+          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema supabase/functions/sync-sheets/help.gen.ts)
           git diff --exit-code -- "${paths[@]}"
           untracked=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
           if [ -n "$untracked" ]; then echo "$untracked"; echo "::error::Generated files are missing from git"; exit 1; fi
@@ -109,11 +109,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
-      - name: Type-check and test the shared delivery code (web push, Gmail and Resend email, render; no network calls; reads the spec and migrations)
+      - name: Type-check and test the shared delivery code (web push, Brevo, Gmail and Resend email, render; no network calls; reads the spec and migrations)
         working-directory: supabase/functions/_shared
         run: |
-          deno check auth.ts base64url.ts config.ts connector.ts email.ts gcal.ts gmail.ts google_sa.ts http.ts render.ts retry.ts runner.ts vault.ts webpush.ts whatsapp.ts fixtures/fixture_connector.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
-          deno test --allow-read=../../../spec,../../migrations,../../tests/integrations email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
+          deno check auth.ts base64url.ts brevo.ts config.ts connector.ts email.ts gcal.ts gmail.ts google_sa.ts http.ts render.ts retry.ts runner.ts vault.ts webpush.ts whatsapp.ts fixtures/fixture_connector.ts brevo.test.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
+          deno test --allow-read=../../../spec,../../migrations,../../tests/integrations brevo.test.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
       - name: Type-check and test dispatch (mock adapters, no network calls from the tests)
         working-directory: supabase/functions/dispatch
         run: |
@@ -139,6 +139,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test email-webhook (made-up events, no network calls from the tests)
+        working-directory: supabase/functions/email-webhook
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
       - name: Type-check and test sync-social (made-up platforms, no network calls from the tests; reads its database test and its schedule)
         working-directory: supabase/functions/sync-social
         run: |
@@ -149,6 +154,16 @@ jobs:
         run: |
           deno check index.ts seo.ts fixtures.ts seo.test.ts
           deno test --allow-read=../../tests/integrations seo.test.ts
+      - name: Type-check and test sync-sheets (a fake Google, no network calls from the tests; reads the spec, the templates and its migration)
+        working-directory: supabase/functions/sync-sheets
+        run: |
+          deno check index.ts handler.ts google.ts land.ts sheet.ts help.gen.ts fixtures.ts handler.test.ts
+          deno test --allow-read=../../../spec,../../../templates,../../migrations handler.test.ts
+      - name: Type-check and test sheets-webhook (mocked, no network calls from the tests)
+        working-directory: supabase/functions/sheets-webhook
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
       - name: Type-check and test lead-intake (mocked, no network calls from the tests)
         working-directory: supabase/functions/lead-intake
         run: |
@@ -172,8 +187,9 @@ jobs:
       - name: Type-check and test attachment-check (mocked, no network calls from the tests; reads its own index.ts)
         working-directory: supabase/functions/attachment-check
         run: |
-          deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
+          deno check index.ts handler.ts handler.test.ts index.test.ts ../_shared/sniff.ts
           deno test --allow-read=. handler.test.ts
+          deno test --allow-read --allow-env index.test.ts
 
   # Four machines side by side, each with a database of its own: the pgTAP files, and the browser tests in three parts
   # (scripts/e2e-part.mjs). One after the other they took over 20 minutes.
@@ -241,6 +257,16 @@ jobs:
         if: matrix.part == 'database tests'
         timeout-minutes: 3
         run: node supabase/tests/imports/golive/rehearsal.mjs
+      - name: Rows of a connected Google Sheet cut, pasted, sorted and edited by chance (a made-up Google, the real function and database)
+        # One transaction that is rolled back; the same seeds do the same (supabase/tests/sheets/fuzz).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 5
+        run: |
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=1-10
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=5000-5001 --rows=150
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=80022-80022 --steps=70 --plain
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=940009-940009 --steps=40 --no-clash
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=791001-791006 --steps=30 --busy --broken
       - name: Rehearse the first install, a restore and production
         # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
         # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).

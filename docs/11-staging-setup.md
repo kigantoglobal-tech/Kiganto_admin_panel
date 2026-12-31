@@ -158,7 +158,7 @@ The workflow's first step refuses to touch a database that is not marked `stagin
      $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
      ```
 
-2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses. It is one switch for the whole project: turning it on for email also turns on every sync that has a token in Vault (docs/08).
+2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses. It is one switch for the whole project: turning it on for email also turns on every sync that has a token in Vault (docs/08). Brevo needs nothing here: no account, no key, no webhook. Its steps are for production (docs/12, part 11).
 3. `CRON_SECRET` and the Vault value in step 7 must always be the same; change them together.
 
 #### Lead intake (optional)
@@ -176,6 +176,7 @@ The website form and Meta lead ads (P2-T09, [docs/08](08-integrations.md#lead-in
    - name `kiganto_cron_secret`, secret: the same value as `CRON_SECRET` (step 6).
 2. The settings check compares the two through their digests and prints only "match" or "differs".
 3. Provider tokens go here too, later, each under a name that starts with `integ_` (docs/08, "How to connect a provider").
+4. **Google Sheets on staging:** follow docs/12 part 11, "Google Sheets, step by step", with a service account of its own (`kiganto-sheets-staging`) and a made-up sheet. Never share a real sheet with the staging address. It needs `kiganto_functions_url` and `kiganto_cron_secret` from above, and `LIVE_CALLS` = `1`.
 
 ### 8. Google off and no accounts yet
 

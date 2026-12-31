@@ -1,3 +1,5 @@
+import { Bar } from "@/components/data/Bar";
+import { Chip } from "@/components/data/Chip";
 import { PackageCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -6,7 +8,7 @@ import { NoAccess } from "@/components/data/NoAccess";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
-import type { EnumValue, Tone } from "@/lib/enums";
+import type { EnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AlertBadge } from "../../../tasks/_shared/AlertBadge";
@@ -17,6 +19,7 @@ import {
   correctionText,
   correctionValues,
   deliveredText,
+  deliveredTotal,
   type DeliverableRow,
   lineStatus,
   monthName,
@@ -56,6 +59,7 @@ export async function DeliverablesSection({
     <section
       id="deliverables"
       aria-labelledby="deliverables-heading"
+      data-section=""
       className="flex flex-col gap-4"
       data-deliverables={load.state}
     >
@@ -67,7 +71,8 @@ export async function DeliverablesSection({
           <p className="text-muted-foreground max-w-2xl text-sm">
             {monthName(load.month)}: what the signed SOW plans and what was
             delivered. Published content, delivered Studio items and closed
-            tasks linked to a line are counted by themselves.
+            tasks linked to a line are counted by themselves. Press a line to
+            see how.
           </p>
         ) : null}
       </div>
@@ -113,7 +118,7 @@ function Months({
   const list = (rows: DeliverableRow[], month: string) => (
     <ul
       aria-label={`Deliverables, ${monthName(month)}`}
-      className="grid grid-cols-1 gap-3"
+      className="bg-card divide-y rounded-xl border px-2 py-1"
     >
       {rows.map((row) => (
         <Line
@@ -173,11 +178,6 @@ function monthSummary(rows: DeliverableRow[]): string {
   return short ? `${lines}, ${short} short` : lines;
 }
 
-const TONE: Partial<Record<Tone, string>> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-};
-
 function Line({
   brand,
   row,
@@ -203,6 +203,10 @@ function Line({
   const Name = isCurrent ? "h3" : "h4";
   const anchor = `sow_item:${row.sow_item_id}`;
   const name = `${row.deliverable}, ${monthName(row.month)}`;
+  const percent =
+    row.delivered_qty === null || !row.planned_qty
+      ? null
+      : (deliveredTotal(row) / row.planned_qty) * 100;
   return (
     <li
       id={first ? `line-${row.sow_item_id}` : undefined}
@@ -218,25 +222,89 @@ function Line({
           : undefined
       }
       className={cn(
-        "group/badge bg-card flex min-w-0 flex-col gap-2 rounded-xl border p-4 text-sm",
-        focused && "ring-ring ring-2",
+        "group/badge flex min-w-0 items-start gap-2 px-2 py-1.5 text-sm",
+        focused && "ring-ring rounded-lg ring-2",
       )}
     >
-      <div className="flex flex-wrap items-start gap-2">
-        <Name className="min-w-0 flex-1 basis-48 font-medium break-words">
-          {row.deliverable}
-        </Name>
-        {status ? (
-          <span
-            data-line-status=""
-            className={cn(
-              "bg-card inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium",
-              TONE[status.tone],
-            )}
-          >
-            {status.text}
+      {/* The bar is the line; a press shows how it was counted. */}
+      <details open={focused} className="min-w-0 flex-1">
+        <summary className="focus-visible:ring-ring/50 hover:bg-surface-2 cursor-pointer rounded-md px-2 py-1.5 outline-none focus-visible:ring-3">
+          <Name className="inline font-medium break-words">
+            {row.deliverable}
+          </Name>{" "}
+          {status ? (
+            <Chip data-line-status="" tone={status.tone} className="ml-1">
+              {status.text}
+            </Chip>
+          ) : null}
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Bar
+              percent={percent}
+              tone={
+                status?.tone === "attention"
+                  ? "attention"
+                  : status?.tone === "ok"
+                    ? "ok"
+                    : "accent"
+              }
+              className="h-2.5 min-w-0 flex-1 basis-40"
+            />
+            <span
+              className="min-w-[9em] font-medium tabular-nums sm:text-right"
+              data-delivered=""
+            >
+              {deliveredText(row)}
+            </span>
           </span>
-        ) : null}
+        </summary>
+        <div className="flex flex-col gap-2 px-2 pt-2 pb-3">
+          <p className="text-muted-foreground">
+            {[row.service, row.department].filter(Boolean).join(" · ")}
+          </p>
+          <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1">
+            <Fact label="Counted from linked work">
+              {row.delivered_qty === null
+                ? "Not counted yet"
+                : qty(row.delivered_qty)}
+            </Fact>
+            <Fact label="Correction">
+              {row.correction_qty === null
+                ? "None"
+                : `${correctionText(row.correction_qty)}, by ${row.corrected_by_name ?? "someone who left"} on ${formatDate(row.corrected_at)}`}
+            </Fact>
+            {row.planned_qty && row.expected_qty !== null ? (
+              <Fact label={isCurrent ? "Due by now" : "Due that month"}>
+                about {qty(row.expected_qty)}
+              </Fact>
+            ) : null}
+            {row.unit ? <Fact label="Unit">{row.unit}</Fact> : null}
+          </dl>
+          {row.correction_note ? (
+            <p className="break-words whitespace-pre-wrap">
+              Reason for the correction: {row.correction_note}
+            </p>
+          ) : null}
+          {row.note ? (
+            <p className="break-words whitespace-pre-wrap">
+              Why it is behind: {row.note}
+            </p>
+          ) : null}
+          {undated ? <p data-undated="">{undated}</p> : null}
+          {period ? <p className="text-muted-foreground">{period}</p> : null}
+          {row.was_paused ? (
+            <p className="text-muted-foreground">
+              The brand was paused for part of this month. Those days are not
+              due.
+            </p>
+          ) : null}
+          {row.can_correct ? (
+            <Disclosure label="Correct the count">
+              <CorrectionForm current={correctionValues(row)} name={name} />
+            </Disclosure>
+          ) : null}
+        </div>
+      </details>
+      <span className="flex shrink-0 items-center gap-1 pt-1.5">
         <AlertBadge label={row.deliverable} count={load.alerts.get(row.id)} />
         {first ? (
           <ThreadBadge
@@ -246,55 +314,10 @@ function Line({
             label={`${brand.name} · SOW line: ${row.deliverable.slice(0, 80)}`}
             startPageKey={`brand:${brand.slug}`}
             goTo={`/brands/${encodeURIComponent(brand.slug)}?line=${row.sow_item_id}`}
+            follows="left"
           />
         ) : null}
-      </div>
-      <p className="text-muted-foreground">
-        {[row.service, row.department].filter(Boolean).join(" · ")}
-      </p>
-      <p className="text-base font-semibold tabular-nums" data-delivered="">
-        {deliveredText(row)}
-      </p>
-      <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1">
-        <Fact label="Counted from linked work">
-          {row.delivered_qty === null
-            ? "Not counted yet"
-            : qty(row.delivered_qty)}
-        </Fact>
-        <Fact label="Correction">
-          {row.correction_qty === null
-            ? "None"
-            : `${correctionText(row.correction_qty)}, by ${row.corrected_by_name ?? "someone who left"} on ${formatDate(row.corrected_at)}`}
-        </Fact>
-        {row.planned_qty && row.expected_qty !== null ? (
-          <Fact label={isCurrent ? "Due by now" : "Due that month"}>
-            about {qty(row.expected_qty)}
-          </Fact>
-        ) : null}
-        {row.unit ? <Fact label="Unit">{row.unit}</Fact> : null}
-      </dl>
-      {row.correction_note ? (
-        <p className="break-words whitespace-pre-wrap">
-          Reason for the correction: {row.correction_note}
-        </p>
-      ) : null}
-      {row.note ? (
-        <p className="break-words whitespace-pre-wrap">
-          Why it is behind: {row.note}
-        </p>
-      ) : null}
-      {undated ? <p data-undated="">{undated}</p> : null}
-      {period ? <p className="text-muted-foreground">{period}</p> : null}
-      {row.was_paused ? (
-        <p className="text-muted-foreground">
-          The brand was paused for part of this month. Those days are not due.
-        </p>
-      ) : null}
-      {row.can_correct ? (
-        <Disclosure label="Correct the count">
-          <CorrectionForm current={correctionValues(row)} name={name} />
-        </Disclosure>
-      ) : null}
+      </span>
     </li>
   );
 }

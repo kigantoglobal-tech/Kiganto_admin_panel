@@ -1,4 +1,5 @@
 import type { KpiRow } from "./model";
+import type { PersonWork } from "./performance";
 
 /** A measured KPI row for tests (fictional). */
 export const kpiRow = (over: Partial<KpiRow> = {}): KpiRow => ({
@@ -31,6 +32,9 @@ export const kpiRow = (over: Partial<KpiRow> = {}): KpiRow => ({
   computed_at: "2026-12-21T19:30:00Z",
   role_target: null,
   past: [],
+  evidence: "Project and milestone records",
+  cadence_text: "Weekly",
+  sort: 10,
   ...over,
 });
 
@@ -46,3 +50,46 @@ export const UNMEASURED: Partial<KpiRow> = {
   data_complete: null,
   computed_at: null,
 };
+
+/** What the database leaves out for who may not read the person's score. */
+export const NO_SUMS: Partial<PersonWork> = {
+  tasks_due: null,
+  closure_num: null,
+  closure_den: null,
+  on_time_num: null,
+  updates_num: null,
+  updates_den: null,
+  quality_num: null,
+  quality_den: null,
+  unknown: null,
+};
+
+/** A row of the Performance page (fictional): 80, 90, 90 and 75%. */
+export const personWork = (over: Partial<PersonWork> = {}): PersonWork => ({
+  person_id: "a0000000-0000-4000-8000-0000000000a1",
+  name: "Ann T.",
+  role: "employee",
+  department_id: "c0000000-0000-4000-8000-000000000001",
+  department: "SEO",
+  manager: "Lead T.",
+  owes_updates: true,
+  from_day: "2026-11-28",
+  to_day: "2026-12-27",
+  tasks_due: 10,
+  closure_num: 40,
+  closure_den: 50,
+  on_time_num: 9,
+  updates_num: 18,
+  updates_den: 20,
+  quality_num: 3,
+  quality_den: 4,
+  unknown: 0,
+  overdue_now: 0,
+  open_now: 3,
+  update_today: over.role === "hr" ? "not_due" : "sent",
+  review_id: null,
+  review_state: null,
+  review_due_on: null,
+  review_is_mine: false,
+  ...over,
+});

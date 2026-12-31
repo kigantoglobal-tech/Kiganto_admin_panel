@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { formatRelative } from "@/lib/format";
+import { BAR_BUTTON, BAR_COUNT } from "@/components/layout/bar-button";
 import { cn } from "@/lib/utils";
 import { RecordIcon } from "./Conversation";
 import {
@@ -282,13 +283,13 @@ export function RemarksButton() {
       type="button"
       onClick={(e) => openList(e.currentTarget)}
       aria-label={unread > 0 ? `Remarks, ${unread} unread` : "Remarks"}
-      className="hover:bg-accent hover:text-accent-foreground relative flex size-9 shrink-0 items-center justify-center rounded-lg"
+      className={BAR_BUTTON}
     >
       <MessageSquare aria-hidden="true" className="size-4" />
       {unread > 0 ? (
         <span
           aria-hidden="true"
-          className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums"
+          className={cn(BAR_COUNT, "bg-primary text-primary-foreground")}
         >
           {unread > 99 ? "99+" : unread}
         </span>

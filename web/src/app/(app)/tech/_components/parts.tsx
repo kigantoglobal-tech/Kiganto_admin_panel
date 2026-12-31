@@ -1,13 +1,15 @@
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
+import { BackLink as BackToList } from "@/components/layout/BackLink";
 import type { ReactNode } from "react";
-import { type Option } from "@/app/(app)/tasks/_components/BlockerForms";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Page, PageHead } from "@/components/data/Page";
+import { Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { ProjectRef } from "../_lib/data";
-import { KIND_ONE, type RecordKind } from "../_lib/model";
+import { KIND_ONE, type RecordKind, techPlace } from "../_lib/model";
 
 export const LINK = "text-link underline-offset-4 hover:underline";
 
@@ -32,14 +34,15 @@ export function RecordBadge({
   project: ProjectRef;
   label: string;
 }) {
+  const branch = techPlace(project.unit?.code);
   return (
     <ThreadBadge
       recordType="project"
       recordId={project.id}
       anchor={`${kind === "milestones" ? "milestone" : KIND_ONE[kind]}:${id}`}
       label={label}
-      place={`${project.code} · AI and Tech`}
-      startPageKey="tech"
+      place={`${project.code} · ${branch.name}`}
+      startPageKey={branch.key}
       goTo={
         kind === "milestones"
           ? projectHref(project.code)
@@ -72,145 +75,96 @@ export function Fact({
   );
 }
 
-export function Section({
-  id,
-  title,
-  actions,
+/** For an approver who may not read the value (docs/04 §6). */
+export function HiddenValue() {
+  return (
+    <p className="max-w-xl text-sm">
+      The project may have a value that you cannot see here. Your approval
+      covers it too; ask the Business Head if you need to know it.
+    </p>
+  );
+}
+
+/** The way back to a list, above the title of a record. */
+export function BackLink({
+  href,
   children,
 }: {
-  id: string;
-  title: string;
-  actions?: ReactNode;
+  href: string;
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="text-base font-semibold">
-          {title}
-        </h2>
-        {actions}
-      </div>
+    <BackToList href={href} className={`${LINK} w-fit text-sm`}>
       {children}
-    </section>
+    </BackToList>
   );
 }
 
-/**
- * A wide table scrolls inside its own box, so the page never does (375 px).
- * `relative` keeps the screen-reader text of its heading in the box too: that
- * text is absolutely positioned and would widen the page otherwise.
- */
-export function Table({
+/** A form that is not needed every day, behind a small button. */
+export function Disclosure({
   label,
-  head,
+  about,
   children,
 }: {
   label: string;
-  head: readonly string[];
+  /** For screen readers, when the page has the same label more than once. */
+  about?: string;
   children: ReactNode;
 }) {
   return (
-    <ScrollRegion
-      label={`${label}, scrolls sideways`}
-      className="rounded-xl border"
-    >
-      <table className="w-full text-[13px]" aria-label={label}>
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {head.map((name) => (
-              <th
-                key={name}
-                scope="col"
-                className="px-3 py-2 font-medium whitespace-nowrap"
-              >
-                {name === "Remarks" ? (
-                  <span className="sr-only">{name}</span>
-                ) : (
-                  name
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </ScrollRegion>
-  );
-}
-export const CELL = "px-3 py-1.5";
-
-export function Filter({
-  name,
-  label,
-  all,
-  options,
-  value,
-}: {
-  name: string;
-  label: string;
-  all: string;
-  options: readonly Option[];
-  value: string | null;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={`filter-${name}`} className="text-xs font-medium">
-        {label}
-      </label>
-      <select
-        id={`filter-${name}`}
-        name={name}
-        defaultValue={value ?? ""}
-        className={`${INPUT} max-w-60`}
+    <details className="max-w-full min-w-0 text-sm open:w-full">
+      <summary
+        className={cn(
+          buttonVariants({ variant: "outline", size: "sm" }),
+          "w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+        )}
       >
-        <option value="">{all}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
+        {label} {about ? <span className="sr-only">{about}</span> : null}
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 
-export function FilterTick({
-  name,
-  label,
-  checked,
-}: {
-  name: string;
-  label: string;
-  checked: boolean;
-}) {
+/** Two buttons of one row, side by side on a wide screen. */
+export const ROW_ACTIONS =
+  "group/badge flex flex-wrap items-center gap-1.5 sm:flex-nowrap";
+
+/** The heads of a list, "Remarks" for screen readers only. */
+export function Head({ names }: { names: readonly string[] }) {
   return (
-    <label className="flex h-9 items-center gap-2 text-sm">
-      <input
-        type="checkbox"
-        name={name}
-        value="1"
-        defaultChecked={checked}
-        className="size-4"
-      />
-      {label}
-    </label>
+    <thead>
+      <tr>
+        {names.map((name) => (
+          <Th key={name}>
+            {name === "Remarks" ? (
+              <span className="sr-only">{name}</span>
+            ) : (
+              name
+            )}
+          </Th>
+        ))}
+      </tr>
+    </thead>
   );
 }
 
 /** A page of this module with a title and a panel: no access, not found. */
 export function TechNoAccess({
   title,
+  lede = "The projects of Kiganto AI and Kiganto Tech, from the proposal to live.",
   heading,
   children,
 }: {
   title: string;
+  lede?: string;
   heading?: string;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+    <Page>
+      <PageHead title={title} lede={lede} />
       <NoAccess
         title={heading}
         actions={
@@ -220,8 +174,8 @@ export function TechNoAccess({
         }
       >
         {children ??
-          "AI and Tech is for the people who deliver, manage or sell its projects. Ask your manager if you need to see one."}
+          "Kiganto AI and Kiganto Tech are for the people who deliver, manage or sell their projects. Ask your manager if you need to see one."}
       </NoAccess>
-    </div>
+    </Page>
   );
 }

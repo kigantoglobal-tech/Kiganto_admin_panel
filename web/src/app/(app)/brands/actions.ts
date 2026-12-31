@@ -2,12 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { type LinkKind, USUAL_LINKS } from "@/components/data/LinkChips";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { brandErrorMessage, isHttpsAddress } from "./_lib/brand";
+import {
+  type LinkFields,
+  linksVersion,
+  rowId,
+  type StoredLink,
+} from "./_lib/links";
 
 /**
  * Brand writes (docs/02 F7), as the signed-in person: the policies on brands,
@@ -178,6 +185,9 @@ function overSeen(
 
 const STALE =
   "Nothing was changed. Someone else changed this after the form was filled in, or you can no longer change it. Copy what you typed if you need it, then load the new values.";
+
+const STALE_LINKS =
+  "Someone else changed one of these links after the form was filled in, or you can no longer change it. It was left as it is. Copy what you typed if you need it, then load the new values.";
 
 /** Adds a brand. The database refuses who may not, and makes the address from the name. */
 export async function createBrand(
@@ -447,4 +457,92 @@ export async function saveLink(
       .select("id"),
     values,
   );
+}
+
+/**
+ * Saves the addresses of the usual platforms together. A changed address is
+ * saved only over the one the person was shown; new ones are added in one
+ * go, last, so nothing is added while something else is refused. What was
+ * saved before a refusal is handed back, so the next press does not send it
+ * again.
+ */
+export async function saveLinks(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = read(formData);
+  if (!isUuid(values.brand_id))
+    return { error: brandErrorMessage(null), values };
+  const rows = USUAL_LINKS.map((kind, place) => ({
+    kind,
+    place,
+    id: values[`id-${kind}`],
+    seen: values[`seen-${kind}`] ?? "",
+    was: values[`was-${kind}`] ?? "",
+    url: (values[`url-${kind}`] ?? "").trim(),
+  }));
+  const changed = rows.filter((row) => row.url !== row.was);
+  const fields: Record<string, string> = {};
+  for (const { kind, url } of changed) {
+    const parsed = linkSchema.shape.url.safeParse(url);
+    if (!url)
+      fields[`url-${kind}`] =
+        "An address is not taken away here. Archive the link in the list below.";
+    else if (!parsed.success)
+      fields[`url-${kind}`] = parsed.error.issues[0].message;
+  }
+  if (Object.keys(fields).length > 0) return { fields, values };
+  const links: LinkFields = Object.fromEntries(
+    rows
+      .filter((row) => isUuid(row.id))
+      .map((row) => [
+        row.kind,
+        { id: row.id, url: row.was, updated_at: row.seen },
+      ]),
+  );
+  const answer = (rest: BrandFormState): BrandFormState => ({
+    ...rest,
+    stored: { links, version: linksVersion(links) },
+  });
+  // Before the writes: an answer in the middle has saved something too.
+  revalidatePath("/brands", "layout");
+  const supabase = await createClient();
+  for (const row of changed.filter((one) => isUuid(one.id))) {
+    const result = await supabase
+      .from("brand_links")
+      .update({ url: row.url })
+      .eq("id", row.id)
+      .eq("updated_at", row.seen)
+      .select("id, url, updated_at");
+    if (result.error)
+      return answer({ error: brandErrorMessage(result.error), values });
+    const saved = result.data?.[0] as StoredLink | undefined;
+    if (!saved) return answer({ error: STALE_LINKS, stale: true, values });
+    links[row.kind] = saved;
+  }
+  const added = changed.filter((row) => !isUuid(row.id));
+  if (added.length > 0) {
+    const press = onceId(values).id;
+    const result = await supabase
+      .from("brand_links")
+      .insert(
+        added.map(({ kind, place, url }) => ({
+          brand_id: values.brand_id,
+          kind,
+          url,
+          ...(press ? { id: rowId(press, place) } : {}),
+        })),
+      )
+      .select("id, kind, url, updated_at");
+    if (result.error)
+      return answer({ error: brandErrorMessage(result.error), values });
+    if (!result.data?.length)
+      return answer({ error: brandErrorMessage({ code: "42501" }), values });
+    for (const { kind, ...link } of result.data as (StoredLink & {
+      kind: LinkKind;
+    })[])
+      links[kind] = link;
+  }
+  return answer({ saved: true });
 }

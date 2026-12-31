@@ -1,4 +1,4 @@
--- P1-T03: shape of the RLS helpers and of the policies on the 31 tables of the org, clients,
+-- P1-T03: shape of the RLS helpers and of the policies on the 33 tables of the org, clients,
 -- catalogue, sales and billing modules (spec modules Organisation, Clients, Catalogue, Sales,
 -- Billing). Behaviour per user is in 10_org .. 14_billing.
 begin;
@@ -23,9 +23,9 @@ insert into t03_tables values
   ('brands'), ('brand_contacts'), ('brand_members'), ('brand_links'), ('client_issues'),
   -- Catalogue (6)
   ('services'), ('contracts'), ('contract_services'), ('sows'), ('sow_items'), ('monthly_deliverables'),
-  -- Sales (8; platform_access since P2-T05)
+  -- Sales (9; platform_access since P2-T05, service_pitches since P5 A1)
   ('opportunities'), ('opportunity_stage_history'), ('calls'), ('growth_plans'), ('proposals'),
-  ('proposal_follow_ups'), ('onboarding_items'), ('platform_access'),
+  ('proposal_follow_ups'), ('onboarding_items'), ('platform_access'), ('service_pitches'),
   -- Billing (2)
   ('invoices'), ('payments');
 
@@ -71,13 +71,13 @@ select is(
 select is_empty(
   $$ select c.relname::text from pg_class c join t03_tables t on t.t = c.relname
      where c.relnamespace = 'public'::regnamespace and not c.relrowsecurity $$,
-  'RLS is on for the 32 tables');
+  'RLS is on for the 33 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t03_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t03_tables order by 1 $$,
-  'each of the 32 tables has exactly one select, one insert and one update policy');
+  'each of the 33 tables has exactly one select, one insert and one update policy');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t03_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -152,6 +152,7 @@ select is(
         'departments.guard_lead_person_id -> guard_top_only_columns',
         'employee_onboarding_items.guard_onboarding_items -> guard_onboarding_items',
         'growth_plans.guard_growth_plans -> guard_growth_plans',
+        'handoffs.guard_handoff_ad -> guard_handoff_ad',
         'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item',
         'handoffs.guard_handoffs -> guard_handoffs',
         'hr_requests.guard_hr_requests -> guard_hr_requests',
@@ -196,6 +197,7 @@ select is(
         'seo_keywords.guard_seo_keywords -> guard_seo_keywords',
         'seo_keywords.guard_seo_position -> guard_seo_position',
         'seo_sites.guard_seo_sites -> guard_seo_sites',
+        'service_pitches.guard_service_pitches -> guard_service_pitches',
         'services.guard_service_reach -> guard_top_only_columns',
         'settings.guard_panel_opened_on -> guard_panel_opened_on',
         'settings.guard_settings -> guard_settings',

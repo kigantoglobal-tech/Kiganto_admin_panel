@@ -1,12 +1,14 @@
-import Link from "next/link";
+import { BackLink as BackToList } from "@/components/layout/BackLink";
+import { Chip } from "@/components/data/Chip";
+import type { Tone } from "@/lib/enums";
 import type { ReactNode } from "react";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Page, PageHead } from "@/components/data/Page";
+import { Table, Th } from "@/components/data/Table";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   campaignStatusLabel,
   HTTPS_LINK,
@@ -14,10 +16,7 @@ import {
   type RightsState,
 } from "../_lib/model";
 
-export const TD = "px-3 py-1.5";
-export const NUM = "text-right tabular-nums whitespace-nowrap";
 export const LINK = "text-link underline-offset-4 hover:underline";
-export const ROW = "h-9 border-t align-top";
 const BASE = "/agency/influencers";
 
 export function BackLink({
@@ -28,72 +27,58 @@ export function BackLink({
   children: string;
 }) {
   return (
-    <Link href={href} className={`text-sm ${LINK}`}>
+    <BackToList href={href} className={`text-sm ${LINK}`}>
       {children}
-    </Link>
+    </BackToList>
   );
 }
 
+/** The line under the title of the lists (prototype P:1386, without its numbers). */
+export const LEDE =
+  "The creator database: each creator's sector, campaigns with Kiganto, views, engagement and the review score after each campaign. Pick from the top of a sector instead of starting cold.";
+
 export function InfluencerNoAccess() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Influencers</h1>
+    <Page>
+      <PageHead title="Influencers" lede={LEDE} />
       <NoAccess />
-    </div>
+    </Page>
   );
 }
 
 /** The same words whether the record is missing or not shared, so nothing is told about it. */
 export function NotAvailable({ what }: { what: "creator" | "campaign" }) {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">
-        {what === "creator" ? "Creator" : "Campaign"}
-      </h1>
+    <Page>
+      <PageHead
+        title={what === "creator" ? "Creator" : "Campaign"}
+        lede={
+          what === "creator"
+            ? "One creator of the database."
+            : "One influencer campaign of a brand."
+        }
+      />
       <NoAccess
         title={`This ${what} is not available`}
         actions={
-          <Link href={BASE} className={buttonVariants({ variant: "outline" })}>
+          <BackToList
+            href={BASE}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Back to influencers
-          </Link>
+          </BackToList>
         }
       >
         It does not exist, or it is not shared with you. Ask your team lead if
         you need it.
       </NoAccess>
-    </div>
-  );
-}
-
-/** The page's heading: a name without spaces breaks instead of widening the page. */
-export function PageTitle({ children }: { children: string }) {
-  return (
-    <h1 className="min-w-0 text-2xl font-semibold wrap-anywhere">{children}</h1>
-  );
-}
-
-export function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
+    </Page>
   );
 }
 
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid max-w-2xl grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm">
+    <dl className="grid max-w-2xl grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
@@ -123,41 +108,24 @@ export function OutLink({
   );
 }
 
-const TONES = {
-  neutral: "text-muted-foreground border-border",
-  info: "text-status-info border-status-info/40",
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-} as const;
-
 /** A chip for a status that is text in the database, not an enum: the word is always there. */
 export function TextChip({
   tone,
   wrap = false,
   children,
 }: {
-  tone: keyof typeof TONES;
+  tone: Tone;
   /** Outside a table: a long text takes a second line instead of widening a phone's page. */
   wrap?: boolean;
   children: ReactNode;
 }) {
   return (
-    <span
-      className={cn(
-        "bg-card inline-flex items-center gap-1.5 rounded-full border px-2 text-xs font-medium",
-        wrap
-          ? "min-h-5 max-w-full py-0.5 leading-tight"
-          : "h-5 shrink-0 leading-none whitespace-nowrap",
-        TONES[tone],
-      )}
+    <Chip
+      tone={tone}
+      className={wrap ? "max-w-full shrink whitespace-normal" : undefined}
     >
-      <span
-        aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full bg-current"
-      />
       <span>{children}</span>
-    </span>
+    </Chip>
   );
 }
 
@@ -173,7 +141,7 @@ export function CampaignChip({ status }: { status: string | null }) {
   );
 }
 
-const RIGHTS_TONE: Readonly<Record<RightsState, keyof typeof TONES>> = {
+const RIGHTS_TONE: Readonly<Record<RightsState, Tone>> = {
   missing: "attention",
   ended: "critical",
   soon: "attention",
@@ -302,32 +270,21 @@ export function TableFrame({
   children: ReactNode;
 }) {
   return (
-    // relative: the text that is only read out must stay inside the scrolling frame,
-    // or it widens the page on a phone.
-    <ScrollRegion label={caption} className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label={caption}>
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {head.map((name) => (
-              <th
-                key={name}
-                scope="col"
-                className={cn(
-                  "px-3 py-2 font-medium",
-                  name.startsWith("#") && "text-right",
-                )}
-              >
-                {name.startsWith("[") ? (
-                  <span className="sr-only">{name.slice(1, -1)}</span>
-                ) : (
-                  name.replace(/^#/, "")
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </ScrollRegion>
+    <Table label={caption} stack>
+      <thead>
+        <tr>
+          {head.map((name) => (
+            <Th key={name} num={name.startsWith("#")}>
+              {name.startsWith("[") ? (
+                <span className="sr-only">{name.slice(1, -1)}</span>
+              ) : (
+                name.replace(/^#/, "")
+              )}
+            </Th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </Table>
   );
 }

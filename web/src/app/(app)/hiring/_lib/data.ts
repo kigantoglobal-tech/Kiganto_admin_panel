@@ -6,6 +6,7 @@ import {
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import { TOP_ROLES } from "@/lib/top";
+import { inMenuOrder } from "@/lib/units";
 import {
   type Candidate,
   type CandidateRow,
@@ -33,15 +34,16 @@ export const LIST_LIMIT = 500;
 const REQUISITION =
   "id, role_title, skills, urgency, reason, status, requested_by, approved_at, " +
   "first_shortlist_on, decision_note, closed_at, created_at, updated_at, " +
-  "department:departments!requisitions_department_id_fkey(id, name), " +
+  `department:departments!requisitions_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   `requester:people!requisitions_requested_by_fkey(${PERSON_EMBED}), ` +
   `approver:people!requisitions_approved_by_fkey(${PERSON_EMBED}), ` +
   "candidates!candidates_requisition_id_fkey(stage)";
 
 type RawRequisition = Omit<
   Requisition,
-  "requester" | "approver" | "own" | "stages"
+  "department" | "manager" | "requester" | "approver" | "own" | "stages"
 > & {
+  department: (Place & { lead?: PersonEmbed | null }) | null;
   requested_by: string | null;
   requester: PersonEmbed | null;
   approver: PersonEmbed | null;
@@ -49,9 +51,11 @@ type RawRequisition = Omit<
 };
 
 function toRequisition(raw: RawRequisition, me: string): Requisition {
-  const { requested_by, candidates, ...rest } = raw;
+  const { requested_by, candidates, department, ...rest } = raw;
   return {
     ...rest,
+    department: department && { id: department.id, name: department.name },
+    manager: person(department?.lead ?? null),
     urgency: rest.urgency ?? "normal",
     status: rest.status ?? "draft",
     requester: person(raw.requester),
@@ -139,20 +143,20 @@ export async function loadDepartments(): Promise<Place[] | null> {
   const me = await requireMe();
   if (!raisesRequisitions(me.role)) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data: rows, error } = await supabase
     .from("departments")
-    .select("id, name")
-    .neq("active", false)
-    .order("name");
-  if (error || !data) return null;
-  if (me.role !== "team_lead") return data as Place[];
+    .select("id, code, name")
+    .neq("active", false);
+  if (error || !rows) return null;
+  const data = inMenuOrder(rows).map(({ id, name }): Place => ({ id, name }));
+  if (me.role !== "team_lead") return data;
   const may = await Promise.all(
     data.map((d) =>
       supabase.rpc("can_edit_requisition", { p_department_id: d.id }),
     ),
   );
   if (may.some((m) => m.error)) return null;
-  return (data as Place[]).filter((_, i) => may[i]?.data === true);
+  return data.filter((_, i) => may[i]?.data === true);
 }
 
 const CANDIDATE =

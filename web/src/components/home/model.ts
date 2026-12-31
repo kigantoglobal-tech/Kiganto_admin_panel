@@ -1,15 +1,30 @@
-import type { AppRole } from "@/lib/enums";
-import { istDateKey } from "@/lib/format";
+import type { Me } from "@/lib/auth/me";
+import { type AppRole, roleLabel } from "@/lib/enums";
+import { formatDate, istDateKey } from "@/lib/format";
+import { isTop } from "@/lib/top";
+import type { UpdateState } from "./data";
 
 /**
  * The role home pages (P1-T19, docs/04 §2), pure parts: which layout a
- * role_profiles.home_page value opens, and how the home counts work data.
- * Every count here is over rows the database returned to the signed-in
- * person (RLS decides, G-04); nothing is estimated and nothing is an alert
- * (G-16: alerts come only from the alert engine's rows).
+ * role_profiles.home_page value opens, the words at its top, and days in
+ * words.
  */
 
-/** The home layouts: one component each in components/home. */
+/** Who looks, and when. */
+export interface HomeContext {
+  me: Me;
+  /** The request's time, so every count and "overdue" on the page agrees. */
+  now: Date;
+  /** Today in Asia/Kolkata, YYYY-MM-DD. */
+  today: string;
+}
+
+/**
+ * The home layouts. "leadership" has the branches, fees, pitch and calls of
+ * the company; "manager" the brands and departments of a scope; "personal" the
+ * brands and own work; "admin" the sign-ins. What a block shows is always
+ * what the database gives the person's role.
+ */
 export type HomeLayout = "leadership" | "manager" | "personal" | "admin";
 
 /**
@@ -63,42 +78,6 @@ export function homeLayoutFor(homePage: string | null | undefined): HomeChoice {
     : { layout: "personal", fallback: true };
 }
 
-/** HR's home also shows "submitted or missing" for everyone (docs/04 §3 Daily updates). */
-export function showsUpdateStatusBoard(role: AppRole): boolean {
-  return role === "hr";
-}
-
-// ---------------------------------------------------------------- tasks
-
-/** As the alert engine's task_overdue rule (09_alert_rules_work.sql): finished means approved, closed or cancelled. */
-export const FINISHED_TASK_STATUSES = [
-  "approved",
-  "closed",
-  "cancelled",
-] as const;
-export const WAITING_APPROVAL_STATUSES = ["submitted", "under_review"] as const;
-
-export interface TaskLike {
-  status: string;
-  due_at: string;
-}
-
-export function isFinishedTask(status: string): boolean {
-  return (FINISHED_TASK_STATUSES as readonly string[]).includes(status);
-}
-
-/** The end of the IST calendar day `day` (YYYY-MM-DD), as an instant. */
-export function istDayEnd(day: string): Date {
-  const start = new Date(`${day}T00:00:00+05:30`);
-  return new Date(start.getTime() + 86_400_000);
-}
-
-/** The end of the week (Sunday, IST) that holds `day`, as an instant. */
-export function istWeekEnd(day: string): Date {
-  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-  return new Date(istDayEnd(day).getTime() + (6 - weekday) * 86_400_000);
-}
-
 /** Whole days in India since a moment, in words: "12 days". */
 export function daysWaiting(since: string, now: Date): string {
   const day = (at: Date | string) =>
@@ -107,94 +86,93 @@ export function daysWaiting(since: string, now: Date): string {
   return days === 0 ? "since today" : plural(days, "day");
 }
 
-export interface TaskCounts {
-  /** Not finished. */
-  open: number;
-  /** Not finished and due before now. */
-  overdue: number;
-  /** Not finished, due from now to the end of today (IST); overdue ones are not counted twice. */
-  dueToday: number;
-  /** Not finished, due from tomorrow to Sunday (IST). */
-  dueWeek: number;
-  /** Submitted or under review: waiting for the reviewer's approval. */
-  waitingApproval: number;
+/**
+ * A day beside today, in words: "Today", "Yesterday", "2 days ago"; one that
+ * is further on, or long ago, is the date ("Thu 31 Dec").
+ */
+export function dayWords(at: string, now: Date): string {
+  const day = (value: Date | string) =>
+    Date.parse(`${istDateKey(value)}T00:00:00Z`) / 86_400_000;
+  const days = day(at) - day(now);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  return days < 0 && days >= -13
+    ? `${-days} days ago`
+    : formatDate(at, { now });
 }
 
-export function countTasks(
-  rows: readonly TaskLike[],
-  now: Date,
-  today: string,
-): TaskCounts {
-  const end = istDayEnd(today).getTime();
-  const week = istWeekEnd(today).getTime();
-  const at = now.getTime();
-  const counts: TaskCounts = {
-    open: 0,
-    overdue: 0,
-    dueToday: 0,
-    dueWeek: 0,
-    waitingApproval: 0,
+// ---------------------------------------------------------------- the top
+
+/** The title: the company for the two at the top, else the role and, where it says more, the department. */
+export function homeTitle(me: Me): string {
+  if (isTop(me.role)) return "Company today";
+  if (me.role === "portal_admin") return "Access administration";
+  const role = roleLabel(me.role);
+  return (me.role === "team_lead" || me.role === "employee") && me.department
+    ? `${role} · ${me.department.name}`
+    : role;
+}
+
+const SEES: Readonly<Record<AppRole, string>> = {
+  founder:
+    "Every branch, brand, client, task and decision. The private papers of people stay with HR.",
+  business_head:
+    "All branches and shared functions. The private papers of people stay with HR.",
+  digital_marketing_head:
+    "Social media, Performance ads, SEO and Influencers. Each Team Lead still owns their department.",
+  operations_head:
+    "Delivery work across Kiganto Agency, Studio, AI and Tech: status, handoffs and blockers.",
+  sales_head: "Every lead and deal, from the first call to the signed SOW.",
+  sales_exec: "Your own leads, deals and calls.",
+  sales_ops: "Lead routing, clean records and follow-ups across the pipeline.",
+  account_manager:
+    "Your clients and prospects: their calls, proposals, onboarding and the delivery work for them.",
+  team_lead: "Every record in your department and the brands it serves.",
+  employee: "Your own tasks and the brands you are assigned to.",
+  hr: "Employee records, joiners, leave, reviews and HR requests. No client or commercial records.",
+  talent:
+    "Hiring requests, candidates, interviews, offers and the handoff of joiners.",
+  finance: "Contracts, invoices and payments.",
+  portal_admin:
+    "Who can sign in, which role they get, and what the panel is connected to. No client, task or HR content.",
+};
+
+/** One sentence on what the person sees here (docs/04 §1). `brands`: how many, once it is known. */
+export function homeLede(me: Me, brands: number | null = null): string {
+  if (!me.department || !brands) return SEES[me.role];
+  if (me.role === "team_lead")
+    return `Every record in ${me.department.name} and the ${plural(brands, "brand")} it serves.`;
+  if (me.role === "employee")
+    return `Your own tasks and the ${plural(brands, "brand")} you are assigned to in ${me.department.name}.`;
+  return SEES[me.role];
+}
+
+/**
+ * How today's daily update of somebody stands. `late`: said in red.
+ * `state` null: the department has no lead yet.
+ */
+export function updateWords(state: UpdateState | null): {
+  text: string;
+  late: boolean;
+} {
+  const words: Readonly<Record<UpdateState, string>> = {
+    submitted: "Today",
+    late: "Today, late",
+    due: "Due today",
+    missing: "Update not submitted",
+    off: "Not a working day",
+    leave: "On leave",
+    not_due: "Not due today",
+    not_asked: "No daily update asked",
+    not_shown: "Not shown to you",
   };
-  for (const row of rows) {
-    if (isFinishedTask(row.status)) continue;
-    counts.open += 1;
-    const due = new Date(row.due_at).getTime();
-    if (due < at) counts.overdue += 1;
-    else if (due < end) counts.dueToday += 1;
-    else if (due < week) counts.dueWeek += 1;
-    if ((WAITING_APPROVAL_STATUSES as readonly string[]).includes(row.status)) {
-      counts.waitingApproval += 1;
-    }
-  }
-  return counts;
-}
-
-/** The rows to list: open ones, nearest due first (overdue on top). */
-export function nextTasks<T extends TaskLike>(
-  rows: readonly T[],
-  limit: number,
-): T[] {
-  return rows
-    .filter((row) => !isFinishedTask(row.status))
-    .sort((a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : 0))
-    .slice(0, limit);
+  return state === null
+    ? { text: "No lead yet", late: false }
+    : { text: words[state], late: state === "missing" };
 }
 
 // ---------------------------------------------------------------- alerts
-
-export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
-export type Severity = (typeof SEVERITIES)[number];
-/** Alert states that still need someone (spec alert_state). */
-export const OPEN_ALERT_STATES = ["open", "acknowledged", "snoozed"] as const;
-
-export type SeverityCounts = Record<Severity, number>;
-
-export function countBySeverity(
-  rows: readonly { severity: string }[],
-): SeverityCounts {
-  const counts: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0 };
-  for (const row of rows) {
-    if ((SEVERITIES as readonly string[]).includes(row.severity)) {
-      counts[row.severity as Severity] += 1;
-    }
-  }
-  return counts;
-}
-
-/** Highest severity first, then the oldest. */
-export function sortAlerts<
-  T extends { severity: string; first_seen_at: string },
->(rows: readonly T[]): T[] {
-  const rank = (s: string) => {
-    const i = (SEVERITIES as readonly string[]).indexOf(s);
-    return i < 0 ? SEVERITIES.length : i;
-  };
-  return [...rows].sort(
-    (a, b) =>
-      rank(a.severity) - rank(b.severity) ||
-      (a.first_seen_at < b.first_seen_at ? -1 : 1),
-  );
-}
 
 /**
  * Where an alert opens. link_path is set by the alert engine (spec @sys), but
@@ -218,16 +196,6 @@ export interface BoardStatusRow {
   person_id: string;
   day: string;
   status: string;
-}
-
-// ---------------------------------------------------------------- units
-
-/** The four business units of the Founder and Business Head grid (docs/04 §2), in spec order. */
-export const GRID_UNITS = ["agency", "studio", "ai_studio", "tech"] as const;
-export type GridUnit = (typeof GRID_UNITS)[number];
-
-export function isGridUnit(code: string): code is GridUnit {
-  return (GRID_UNITS as readonly string[]).includes(code);
 }
 
 /** Plural words for a count: "1 task", "3 tasks". */

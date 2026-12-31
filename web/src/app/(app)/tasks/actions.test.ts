@@ -4,8 +4,9 @@ const calls: { op: string; row: unknown; where: unknown[][] }[] = [];
 let result: { data: unknown; error: unknown };
 /** As in Next.js: redirect() ends the action. */
 let movesPage = false;
+const me = vi.hoisted(() => ({ id: "p1" }));
 vi.mock("@/lib/auth/require-me", () => ({
-  requireMe: async () => ({ person: { id: "p1" } }),
+  requireMe: async () => ({ person: me }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -55,6 +56,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { REPEAT } from "@/lib/once";
+import { FROM_LIST } from "./_lib/schema";
 import { createTask, linkTaskToSowLine } from "./actions";
 
 const T = "d0000000-0000-4000-8000-000000000001";
@@ -128,6 +130,31 @@ it("a new task without a brand names no SOW line", async () => {
   expect(
     calls.map((call) => (call.row as { sow_item_id: unknown }).sow_item_id),
   ).toEqual([null, L1]);
+});
+
+it("a task filed above the list opens in the list it belongs to", async () => {
+  movesPage = true;
+  const values = {
+    title: "Write the post",
+    department_id: T,
+    priority: "normal",
+    effort: "s",
+    due: "2027-01-04T18:30",
+    [FROM_LIST]: "1",
+  };
+  try {
+    await expect(
+      createTask({}, form({ ...values, assignee_id: T })),
+    ).rejects.toThrow("redirect /tasks?view=team&open=KG-1");
+    // p1 of the mock is no id, so the assignee is made the reader here.
+    me.id = L1;
+    await expect(
+      createTask({}, form({ ...values, assignee_id: L1 })),
+    ).rejects.toThrow("redirect /tasks?view=mine&open=KG-1");
+  } finally {
+    me.id = "p1";
+    movesPage = false;
+  }
 });
 
 describe("a new task after a press that got no answer (P5, S-1)", () => {

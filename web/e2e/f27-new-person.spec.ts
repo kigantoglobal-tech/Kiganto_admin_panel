@@ -183,7 +183,7 @@ async function signIn(page: Page) {
     .click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Home" }),
+    page.locator("[data-home-page]").getByRole("heading", { level: 1 }),
   ).toBeVisible();
 }
 
@@ -251,6 +251,10 @@ test.describe("P1-T20 a new person", () => {
 
     const list = page.locator('[data-home-section="get-started"]');
     await expect(list).toBeVisible();
+    // One slim line that opens.
+    await expect(list.locator("[data-step]").first()).toBeHidden();
+    await list.getByText("Show the steps").click();
+    await expect(list.locator("[data-step]").first()).toBeVisible();
     await expect(list.locator("[data-step]")).toHaveCount(
       Number(
         localSql(
@@ -292,6 +296,7 @@ test.describe("P1-T20 a new person", () => {
 
     // Ticking a step: the database stamps it.
     await page.goto("/");
+    await list.getByText("Show the steps").click();
     await list
       .getByRole("button", { name: `Mark done: ${profile[0]}` })
       .click();
@@ -342,6 +347,7 @@ test.describe("P1-T20 a new person", () => {
     // The Team Lead's own steps join the list.
     await page.goto("/");
     const list = page.locator('[data-home-section="get-started"]');
+    await list.getByText("Show the steps").click();
     await expect(list.locator('[data-step="team"]')).toBeVisible();
     await expectNoAxeViolations(page, "home after the role change");
   });

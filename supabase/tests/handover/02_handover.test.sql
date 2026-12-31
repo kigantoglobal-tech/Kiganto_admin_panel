@@ -3,7 +3,7 @@
 -- (tried for every kind and role), who may receive, the check, all or nothing per kind, one message per receiver.
 -- Two people at the same moment need two connections: checked by hand, orchestration/reports/P4-T09-build.md.
 begin;
-select plan(79);
+select plan(81);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -91,6 +91,7 @@ insert into public.tasks (id, key, title, department_id, assigned_by, assignee_i
   (pg_temp.h(340), 'T409-T1', 'T409 task', pg_temp.d('tech'), pg_temp.p(2), pg_temp.h(1), null, now() + interval '2 days', 'in_progress'),
   (pg_temp.h(341), 'T409-T2', 'T409 done task', pg_temp.d('tech'), pg_temp.p(2), pg_temp.h(1), null, now(), 'approved'),
   (pg_temp.h(350), 'T409-T3', 'T409 to review', pg_temp.d('tech'), pg_temp.p(2), pg_temp.h(3), pg_temp.h(1), now() + interval '2 days', 'submitted');
+insert into public.task_templates (id, name, department_id, items, gives_to, person_id) values (pg_temp.h(356), 'T409 weekly check', null, '[]', 'person', pg_temp.h(1));
 insert into public.blockers (id, task_id, raised_by, owner_id, impact) values (pg_temp.h(360), pg_temp.h(340), pg_temp.h(3), pg_temp.h(1), 'T409 no access to the server');
 insert into public.blockers (id, task_id, raised_by, owner_id, needed_from_id, impact) values (pg_temp.h(361), pg_temp.h(340), pg_temp.h(3), pg_temp.h(3), pg_temp.h(1), 'T409 waits for the leaver');
 insert into public.tasks (id, key, title, department_id, assigned_by, assignee_id, due_at, status, blocked_reason, blocked_needed_from) values
@@ -144,12 +145,12 @@ select is((select string_agg(k.kind, ',' order by k.pos) from private.handover_k
 select is((select string_agg(c.kind || ' ' || c.total, ', ' order by c.kind) from private.handover_counts_of(pg_temp.h(4)) c),
   'brand 1, deal_am 1', 'list: the Account Manager''s brand and deal, not the lost one');
 select is(private.handover_text(pg_temp.h(1)),
-  '1 department to lead, 1 unit to head, 1 person reporting to them, 1 brand team membership, 1 project and more', 'list: in words, five kinds at most');
+  '1 department to lead, 1 unit to head, 1 person reporting to them, 1 recurring work that names them, 1 brand team membership and more', 'list: in words, five kinds at most');
 select is(private.handover_text(pg_temp.h(6)), '', 'list: nothing with someone who holds nothing');
 select is(pg_temp.act(pg_temp.p(2), format('select count(*) || '' '' || count(label) || '' '' || count(distinct kind) from public.handover_records(%L)', pg_temp.h(1))),
-  '39 39 39', 'records: the Business Head reads all 39, each with a name');
+  '40 40 40', 'records: the Business Head reads all 40, each with a name');
 select is((select string_agg(u.n || ':' || pg_temp.act(pg_temp.p(u.n), format('select count(*) filter (where kind not like ''interview%%'') || ''/'' || coalesce(sum(total)::text, ''none'') from public.handover_sections(%L)', pg_temp.h(1))), ' ' order by u.n) from generate_series(1, 14) u(n)),
-  '1:41/39 2:41/39 3:41/39 4:41/none 5:0/none 6:0/none 7:0/none 8:0/none 9:0/none 10:0/none 11:41/39 12:0/none 13:0/none 14:0/none',
+  '1:42/40 2:42/40 3:42/40 4:42/none 5:0/none 6:0/none 7:0/none 8:0/none 9:0/none 10:0/none 11:42/40 12:0/none 13:0/none 14:0/none',
   'who: the line above, HR and the top with counts; the head of the unit he works in without; nobody else, the Portal Admin included');
 select is(pg_temp.act(pg_temp.h(1), format('select count(*) from public.handover_sections(%L)', pg_temp.h(1))) || pg_temp.act(pg_temp.h(1), format('select count(*) from public.handover_records(%L)', pg_temp.h(1))),
   '00', 'who: nobody hands over their own work');
@@ -162,7 +163,7 @@ update public.people set exit_on = work.local_date(now()) + 9 where id = pg_temp
 insert into public.tasks (id, key, title, department_id, assigned_by, assignee_id, due_at, status) values
   (pg_temp.h(345), 'T409-T9', 'T409 left behind', pg_temp.d('tech'), pg_temp.p(2), pg_temp.h(6), now(), 'assigned');
 select is((select string_agg(u.n || ':' || pg_temp.act(pg_temp.p(u.n), $q$ select coalesce(string_agg(right(person_id::text, 1) || case when cannot_sign_in then ' gone ' else ' ' end || open_items || coalesce(' until ' || (last_day - work.local_date(now())), ''), ', ' order by person_id), '-') from public.handover_people() where person_id::text ~ '^409' and open_items > 0 $q$), '; ' order by u.n) from generate_series(1, 14) u(n)),
-  '1:1 32 until 9, 3 5, 4 2, 6 gone 1; 2:1 32 until 9, 3 5, 4 2, 6 gone 1; 3:1 32, 3 5; 4:-; 5:4 2; 6:-; 7:-; 8:-; 9:-; 10:-; 11:1 32 until 9, 3 5, 4 2, 6 gone 1; 12:-; 13:-; 14:-',
+  '1:1 33 until 9, 3 5, 4 2, 6 gone 1; 2:1 33 until 9, 3 5, 4 2, 6 gone 1; 3:1 33, 3 5; 4:-; 5:4 2; 6:-; 7:-; 8:-; 9:-; 10:-; 11:1 33 until 9, 3 5, 4 2, 6 gone 1; 12:-; 13:-; 14:-',
   'people: the line above, HR and the top; who has left comes too while something is open; the last day is for HR and the top');
 update public.people set exit_on = null where id = pg_temp.h(1);
 
@@ -358,6 +359,20 @@ select is(pg_temp.go(pg_temp.p(3), pg_temp.h(1), jsonb_build_array(pg_temp.mv('r
 select is(pg_temp.go(pg_temp.p(11), pg_temp.h(1), jsonb_build_array(pg_temp.mv('report', pg_temp.h(8), pg_temp.p(11))), true),
   'report 0 (HR chooses a Team Lead or someone above as the manager, never themselves or someone below them)', 'report: HR does not take someone on');
 select is(pg_temp.go(pg_temp.p(11), pg_temp.h(1), jsonb_build_array(pg_temp.mv('report', pg_temp.h(8), pg_temp.h(2))), true), 'report 1', 'report: to a Team Lead HR does');
+
+-- P5 assign (28 Dec 2026): the Operations Head heads no unit here and hands over a place on a brand, by role, within one unit.
+update public.business_units set head_person_id = null where head_person_id = pg_temp.p(4);
+insert into public.contracts (id, brand_id, pricing_model, status, start_on) values (pg_temp.h(900), pg_temp.h(100), 'retainer', 'draft', current_date - 30);
+insert into public.contract_services (contract_id, service_id, start_on) select pg_temp.h(900), s.id, current_date - 30 from public.services s where s.code = 'web_development';
+insert into public.tasks (id, key, title, department_id, brand_id, assigned_by, assignee_id, due_at)
+values (pg_temp.h(901), 'T409-T901', 'T409 of Tech', pg_temp.d('tech'), pg_temp.h(100), pg_temp.p(2), pg_temp.h(8), now() + interval '3 days');
+insert into public.brand_members (id, brand_id, person_id, role_on_brand, department_id, from_date) values
+  (pg_temp.h(902), pg_temp.h(100), pg_temp.h(8), 'executor', pg_temp.d('tech'), work.local_date(now()) - 5);
+select is(pg_temp.go(pg_temp.p(4), pg_temp.h(8), jsonb_build_array(pg_temp.mv('brand_member', pg_temp.h(902), pg_temp.p(10))), true),
+  'brand_member 0 (You cannot move this one to them. The brand''s Account Manager, the Head of Sales, the Business Head, or a Team Lead or head for their own people changes a brand''s team.)',
+  'membership: the Operations Head gives a place of Tech to nobody of another unit');
+select is(pg_temp.go(pg_temp.p(4), pg_temp.h(8), jsonb_build_array(pg_temp.mv('brand_member', pg_temp.h(902), pg_temp.h(3))), false), 'brand_member 1',
+  'membership: and to somebody of the same unit they do');
 
 select * from finish();
 rollback;

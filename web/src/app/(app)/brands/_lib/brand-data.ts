@@ -12,6 +12,13 @@ import {
   type Person,
   nameOf,
 } from "./history";
+import {
+  type BrandFacts,
+  brandFacts,
+  type CatalogueService,
+  type Contract,
+  type ContractLine,
+} from "./list-model";
 
 /**
  * Reads of the brand pages (P2-T01), as the signed-in person (G-04, G-05).
@@ -79,6 +86,36 @@ export function liveServices(
 }
 
 const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
+
+interface LineRow extends ServiceRow {
+  service_code: string | null;
+}
+interface CatalogueRow {
+  id: string;
+  code: string;
+  name: string;
+  department: { id: string; code: string } | null;
+  unit: { code: string } | null;
+}
+
+/** The same with their branch, one for each service. */
+export function serviceLines(
+  rows: readonly LineRow[],
+  catalogue: readonly CatalogueRow[],
+  today: string,
+  closedContracts: ReadonlySet<string>,
+): ServiceLine[] {
+  return liveServices(rows, today, closedContracts).map((name) => {
+    const code = rows.find((r) => r.service_name === name)?.service_code ?? "";
+    const entry = catalogue.find((s) => s.code === code);
+    return {
+      code,
+      name,
+      department: entry?.department?.code ?? null,
+      unit: entry?.unit?.code ?? null,
+    };
+  });
+}
 
 export async function loadBrands(
   me: Me,
@@ -219,11 +256,23 @@ export interface BrandAlert {
   first_seen_at: string;
 }
 
+/** A service the brand buys now, with the team and the branch it belongs to. */
+export interface ServiceLine {
+  code: string;
+  name: string;
+  /** departments.code; null when the catalogue could not be read. */
+  department: string | null;
+  /** business_units.code. */
+  unit: string | null;
+}
+
 export interface BrandHeaderData {
   /** null: could not be loaded. */
-  services: string[] | null;
+  services: ServiceLine[] | null;
   /** "hidden": contracts are not shown to this person. null: could not be loaded. */
   contracts: ContractFacts[] | "hidden" | null;
+  /** What runs and what is paid today, by the rule of the matrix on /brands. null: not shown, or could not be loaded. */
+  facts: BrandFacts | null;
   /** null: could not be loaded. */
   alerts: BrandAlert[] | null;
 }
@@ -234,15 +283,24 @@ export async function loadBrandHeader(
   brandId: string,
 ): Promise<BrandHeaderData> {
   const supabase = await createClient();
-  const [fees, services, contracts, alerts] = await Promise.all([
+  const [fees, services, catalogue, contracts, alerts] = await Promise.all([
     allowed(supabase, "can_see_brand_fees", brandId),
     supabase
       .from("contract_services_public")
-      .select(SERVICE_COLUMNS)
+      .select(
+        `${SERVICE_COLUMNS}, service_code, service_id, start_on, monthly_fee, one_time_fee`,
+      )
       .eq("brand_id", brandId),
     supabase
+      .from("services")
+      .select(
+        "id, code, name, department:departments(id, code), unit:business_units(code)",
+      ),
+    supabase
       .from("contracts_public")
-      .select("id, start_on, end_on, renewal_on, status")
+      .select(
+        "id, brand_id, start_on, end_on, renewal_on, status, monthly_fee, one_time_fee",
+      )
       .eq("brand_id", brandId)
       .order("start_on", { ascending: false }),
     supabase
@@ -254,17 +312,18 @@ export async function loadBrandHeader(
       .order("first_seen_at", { ascending: true })
       .limit(20),
   ]);
-  const all = (contracts.data ?? []) as unknown as (ContractFacts & {
-    id: string;
-  })[];
+  const all = (contracts.data ?? []) as unknown as (ContractFacts & Contract)[];
+  const lines = (services.data ?? []) as unknown as (LineRow & ContractLine)[];
+  const sold = (catalogue.data ?? []) as unknown as CatalogueRow[];
   const isShut = (c: ContractFacts) =>
     c.status === "ended" || c.status === "cancelled";
   return {
     services:
       services.error || contracts.error
         ? null
-        : liveServices(
-            (services.data ?? []) as ServiceRow[],
+        : serviceLines(
+            lines,
+            sold,
             istToday(),
             new Set(all.filter(isShut).map((c) => c.id)),
           ),
@@ -273,6 +332,21 @@ export async function loadBrandHeader(
       : contracts.error
         ? null
         : all.filter((c) => !isShut(c)),
+    facts:
+      !fees || services.error || contracts.error || catalogue.error
+        ? null
+        : brandFacts(
+            brandId,
+            all,
+            lines,
+            new Map(
+              sold.map((s): [string, CatalogueService] => [
+                s.id,
+                { ...s, active: true, unit: s.unit?.code ?? null },
+              ]),
+            ),
+            istToday(),
+          ),
     alerts: alerts.error ? null : ((alerts.data ?? []) as BrandAlert[]),
   };
 }
@@ -369,6 +443,49 @@ export async function loadMembers(
     from_date: m.from_date,
     to_date: m.to_date,
   }));
+}
+
+/** Whom the caller may put on the brand, and the places on it they may end (ids). */
+export interface TeamChoices {
+  people: ReadonlySet<string>;
+  members: ReadonlySet<string>;
+}
+
+/**
+ * The database's own answer to both (public.brand_team_choices, docs/04 §3
+ * note 4), by the rule its policies use. Null: could not be loaded.
+ */
+export async function loadTeamChoices(
+  me: Me,
+  brandId: string,
+): Promise<TeamChoices | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "brand_team_choices" as never,
+    { p_brand_id: brandId } as never,
+  );
+  const answer = data as { people: string[]; members: string[] } | null;
+  if (error || !answer) return null;
+  return {
+    people: new Set(answer.people),
+    members: new Set(answer.members),
+  };
+}
+
+/** The minimum a month for one branch, in paise (settings.billing_rules, Q-15). Null: not set, or not loaded. */
+export async function loadServiceMinimum(me: Me): Promise<number | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "billing_rules")
+    .maybeSingle();
+  const least = (
+    data?.value as { min_monthly_per_category_paise?: unknown } | null
+  )?.min_monthly_per_category_paise;
+  return typeof least === "number" ? least : null;
 }
 
 /** People to choose from when adding a member. */

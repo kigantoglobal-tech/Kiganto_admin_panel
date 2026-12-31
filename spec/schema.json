@@ -44,7 +44,7 @@
     "client",
     "internal"
    ],
-   "note": "internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue."
+   "note": "internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue."
   },
   "brand_status": {
    "values": [
@@ -200,6 +200,15 @@
    ],
    "note": ""
   },
+  "pitch_outcome": {
+   "values": [
+    "waiting",
+    "accepted",
+    "declined",
+    "cancelled"
+   ],
+   "note": "cancelled = logged by mistake; a pitch is never deleted."
+  },
   "contact_channel": {
    "values": [
     "call",
@@ -337,6 +346,15 @@
     "xl"
    ],
    "note": "Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same."
+  },
+  "recurring_receiver": {
+   "values": [
+    "lead",
+    "person",
+    "role",
+    "brand_managers"
+   ],
+   "note": "Who gets the tasks of recurring work: the lead of the department; one person; everybody who has a role; the Account Manager of each active client brand, one task for each brand."
   },
   "task_source": {
    "values": [
@@ -669,6 +687,20 @@
    ],
    "note": ""
   },
+  "chat_kind": {
+   "values": [
+    "direct",
+    "group"
+   ],
+   "note": "direct: exactly one for two people; group: has a name and an owner (Q-51)."
+  },
+  "chat_role": {
+   "values": [
+    "owner",
+    "member"
+   ],
+   "note": "The owner of a group renames it and adds and removes people."
+  },
   "notif_priority": {
    "values": [
     "low",
@@ -724,7 +756,8 @@
     "kiganto_crm",
     "finance_invoice",
     "resend",
-    "web_push"
+    "web_push",
+    "brevo"
    ],
    "note": ""
   },
@@ -805,6 +838,37 @@
     "archived"
    ],
    "note": ""
+  },
+  "sheet_file_status": {
+   "values": [
+    "looking",
+    "connected",
+    "failed",
+    "off"
+   ],
+   "note": "A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off"
+  },
+  "sheet_tab_status": {
+   "values": [
+    "found",
+    "checking",
+    "ready",
+    "first",
+    "live",
+    "stopped",
+    "off"
+   ],
+   "note": "One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used"
+  },
+  "sheet_row_status": {
+   "values": [
+    "saved",
+    "incomplete",
+    "waiting",
+    "refused",
+    "gone"
+   ],
+   "note": "One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays)"
   },
   "sheet_column_type": {
    "values": [
@@ -947,7 +1011,7 @@
      "by": [
       "admin"
      ],
-     "desc": "Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management",
+     "desc": "Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management",
      "imp": true,
      "pii": false
     },
@@ -3820,7 +3884,7 @@
    "purpose": "Who works on which brand, with history kept (to_date set, never deleted).",
    "nk": null,
    "when": "When staffing changes",
-   "rls": "Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people of a unit they head (or their home unit, never management) to brands with a live contract line of that unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).",
+   "rls": "Same as the brand. Written by the brand's writers; the Operations Head also assigns people of every unit that works for clients (user decision 2026-12-28), the Digital Marketing Head people of a unit they head (or their home unit, never management), to brands with a live contract line of that same unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).",
    "bare": false,
    "columns": [
     {
@@ -6297,6 +6361,251 @@
      "columns": [
       "sow_item_id",
       "month"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "service_pitches",
+   "module": "Sales",
+   "purpose": "Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).",
+   "nk": null,
+   "when": "When a service is offered",
+   "rls": "Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Brand it was offered to",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "department_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "departments",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Team that would do the work: one column of the matrix",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "service_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "services",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "The one service offered, of that team; empty = its work in general",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "pitched_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who offered it: whoever logs it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "pitched_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "current_date",
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Day it was offered; not after today",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome",
+     "type": "enum:pitch_outcome",
+     "sql": "pitch_outcome",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'waiting'",
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "waiting, accepted, declined, cancelled",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who set the outcome",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "What was offered or answered",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "where outcome = 'waiting' and service_id is not null",
+     "columns": [
+      "brand_id",
+      "service_id"
+     ]
+    },
+    {
+     "kind": "where outcome = 'waiting' and service_id is null",
+     "columns": [
+      "brand_id",
+      "department_id"
      ]
     }
    ]
@@ -10922,59 +11231,116 @@
      "pii": false
     },
     {
+     "name": "gives_to",
+     "type": "enum:recurring_receiver",
+     "sql": "recurring_receiver",
+     "flags": [
+      "req",
+      "imp"
+     ],
+     "fk": null,
+     "default": "'lead'",
+     "by": [
+      "tl"
+     ],
+     "desc": "Who gets the tasks: lead, person, role or brand_managers",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "imp"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "With person: who; somebody of the department when there is one",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "for_role",
+     "type": "enum:app_role",
+     "sql": "app_role",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "With role: everybody who has it, in the department when there is one",
+     "imp": true,
+     "pii": false
+    },
+    {
      "name": "brand_id",
      "type": "uuid",
      "sql": "uuid",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": "brands",
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "Client the tasks are for; one the writer may use",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "instructions",
      "type": "text",
      "sql": "text",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "What to do; every task it makes gets a copy",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "due_time",
      "type": "time",
      "sql": "time",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "Time of day the tasks are due, in India; empty is the end of the working day",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "starts_on",
      "type": "date",
      "sql": "date",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "First day; nothing is made for a day before it",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
@@ -11533,6 +11899,37 @@
      "pii": false
     },
     {
+     "name": "ad_creative_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "ad_creatives",
+     "default": null,
+     "by": [
+      "tl",
+      "emp"
+     ],
+     "desc": "Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "not_needed",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -11593,7 +11990,14 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where status in ('requested', 'accepted')",
+     "columns": [
+      "ad_creative_id"
+     ]
+    }
+   ]
   },
   {
    "name": "reviews",
@@ -20533,7 +20937,7 @@
      "by": [
       "sys"
      ],
-     "desc": "The service that took it: gmail, resend or whatsapp_cloud",
+     "desc": "The service that took it: brevo, gmail, resend or whatsapp_cloud",
      "imp": false,
      "pii": false
     },
@@ -21120,6 +21524,64 @@
       "bh"
      ],
      "desc": "Activated after target and baseline are set",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "evidence",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Where the evidence comes from, in plain words",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cadence_text",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "sort",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Place on the scorecard",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "retired",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "On no scorecard any more; its old numbers stay",
      "imp": false,
      "pii": false
     }
@@ -27279,6 +27741,546 @@
    ]
   },
   {
+   "name": "chats",
+   "module": "Collaboration",
+   "purpose": "A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.",
+   "nk": null,
+   "when": "Any time",
+   "rls": "Only the people who are in it now. Not the Founder, not HR, not the Portal Admin; not in the audit log, the search, an export or the digest.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "enum:chat_kind",
+     "sql": "chat_kind",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "direct or group",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "Name of a group, 1 to 80 characters; empty for a direct chat",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "direct_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "uniq"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_message_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Sorting",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "chat_members",
+   "module": "Collaboration",
+   "purpose": "Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.",
+   "nk": null,
+   "when": "Automatic",
+   "rls": "Only the people who are in the chat now.",
+   "bare": true,
+   "columns": [
+    {
+     "name": "chat_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "chats",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Chat",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "Person",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "role",
+     "type": "enum:chat_role",
+     "sql": "chat_role",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'member'",
+     "by": [
+      "sys"
+     ],
+     "desc": "owner or member",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "joined_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When they came in, the last time; the longest in the group follows an owner who leaves",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "left_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When they left or were removed; from then on they read nothing of it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_read_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Unread counts",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "muted",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "emp"
+     ],
+     "desc": "Told only when somebody mentions them",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "pk",
+     "columns": [
+      "chat_id",
+      "person_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "chat_messages",
+   "module": "Collaboration",
+   "purpose": "Messages in a chat. Edits keep the original; removal leaves a marker.",
+   "nk": null,
+   "when": "Any time",
+   "rls": "Only the people who are in the chat now.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "chat_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "chats",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Chat",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "author_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Author",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "Text (plain text with @mentions and links)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "mentions",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Mentioned people, all of them in the chat",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "attachments",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "[{name, url}] links or storage paths",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "reply_to_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "chat_messages",
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "The message it answers, in the same chat",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "enum:message_kind",
+     "sql": "message_kind",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'message'",
+     "by": [
+      "sys"
+     ],
+     "desc": "message or system (who came, left, renamed)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "system_event",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "created, renamed, added, removed, left, owner",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "edited_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last edit",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "original_body",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Body before the first edit; everyone in the chat can look at it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Soft removal",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_content",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What a removed message said: {body, original_body, attachments}. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
    "name": "notifications",
    "module": "Collaboration",
    "purpose": "One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.",
@@ -30324,6 +31326,1165 @@
    "keys": []
   },
   {
+   "name": "sheet_files",
+   "module": "Platform",
+   "purpose": "Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.",
+   "nk": null,
+   "when": "When a sheet is connected; then live",
+   "rls": "Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "file_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req",
+      "uniq"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's id of the file, from its link",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its name in Google Drive",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_file_status",
+     "sql": "sheet_file_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'looking'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who pasted the link",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it cannot be read, a short code (never a provider's text)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "fails",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Failed reads in a row",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_ok_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last good look",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_change_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last look that found something new; it is looked at more often for a while after",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "next_look_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When it is read again at the latest",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "touched_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When Google last said that it changed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "busy_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A run is reading it, until then at the latest",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "run_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "That run; one that lost its turn writes nothing",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "share_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who can write in it, in words, as Google says it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "share_warning",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Whoever can open it reads more there than in the panel: which tabs, and who",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "prepare",
+     "type": "text[]",
+     "sql": "text[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Kinds whose tabs are still to be made in it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "shared",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's notice channel for it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When that channel ends; a new one is made before",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "sheet_tabs",
+   "module": "Platform",
+   "purpose": "One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.",
+   "nk": null,
+   "when": "When a sheet is connected; then live",
+   "rls": "Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "file_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "sheet_files",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "File",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gid",
+     "type": "bigint",
+     "sql": "bigint",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's number of the tab; it stays when the tab is renamed or moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its name",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "What its rows are: a kind of private.sheet_kinds()",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "department_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "departments",
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "Team; used when a new row leaves department_code empty",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "Whose rights it has",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_role",
+     "type": "enum:app_role",
+     "sql": "app_role",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their role when they pressed Take over; another role stops the tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_tab_status",
+     "sql": "sheet_tab_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'found'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "stopped_for",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it stopped, in plain words",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "header",
+     "type": "text[]",
+     "sql": "text[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its first row as last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "notes",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What was recognised in the header: {used, unused, missing, problem}",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "preview",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The first rows as checked before the take-over: {rows, ok, problems}",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "rows_total",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Rows with something in them at the last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "started_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When Take over was pressed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "leaders",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The people with a leading role that were named and confirmed with it: [{row, email, name, role}]",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "tried_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the waiting and refused rows were last tried",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "saved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last time a row of it was saved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "laid_out",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "The state and id columns are in the sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "lists_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "file_id",
+      "gid"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sheet_rows",
+   "module": "Platform",
+   "purpose": "Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.",
+   "nk": null,
+   "when": "Live",
+   "rls": "As the tab, without the cells. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "tab_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "sheet_tabs",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "row_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The id in the hidden column. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "row_no",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Row number at the last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "record_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The record",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_row_status",
+     "sql": "sheet_row_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'incomplete'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "message",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What is wrong, or what was kept, in plain words; the same as in the sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "since",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was first refused or began to wait",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "saved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last saved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cells",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The cells as sheet and panel last agreed, by heading. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "seen",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The cells as last read. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "seen_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Hash of the row as last read. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "panel",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The record's values as they last agreed, by column. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "panel_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Up to when the panel's own changes were compared",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "owed",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gone_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the row was no longer in the sheet; the record stays (G-02)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "held",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "same_as",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "answer",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What they said: same or other",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "not_same",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Records of which somebody said that this row is not one",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "held_text",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "choices",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "from_start",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "tab_id",
+      "row_key"
+     ]
+    }
+   ]
+  },
+  {
    "name": "settings",
    "module": "Platform",
    "purpose": "Company settings: thresholds, cut-offs, billing rules, report time.",
@@ -30724,6 +32885,20 @@
       "sys"
      ],
      "desc": "Address",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "source",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Where it was changed when not in the panel: the Google Sheet and its tab (Q-49)",
      "imp": false,
      "pii": false
     }

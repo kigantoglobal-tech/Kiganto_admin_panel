@@ -1,12 +1,15 @@
+import { profileFromRow } from "@/app/(app)/admin/role-profiles/_lib/profile";
 import type { AppRole } from "@/lib/enums";
 import { readAll } from "@/lib/supabase/read-all";
 import type { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import {
   formFromRow,
   type JoinerChecks,
   type JoinerForm,
+  type KpiOption,
   parseChecks,
-  type RoleDefaults,
+  type RoleSheet,
 } from "./JoinerSetupPanel.schema";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -27,6 +30,7 @@ export interface PersonOption extends Option {
   unit_id: string;
 }
 export interface DepartmentOption extends Option {
+  code: string;
   unit_id: string;
   lead_person_id: string | null;
 }
@@ -59,23 +63,24 @@ export interface PanelOptions {
   scopes: ScopeOption[];
   tools: ToolOption[];
   policies: string[];
-  /** Step ⑤ defaults per role (QA L-1). */
-  roleProfiles: RoleDefaults[];
+  /** Step ⑤ defaults per role (QA L-1), and what Create makes from them. */
+  roleProfiles: RoleSheet[];
+  /** The KPIs in the order of a scorecard, without the retired ones; null when they could not be read. */
+  kpis: KpiOption[] | null;
 }
 
 export async function loadPanelOptions(
   supabase: Client,
 ): Promise<PanelOptions | null> {
-  const [units, departments, people, scopes, tools, policies, profiles] =
+  const [units, departments, people, scopes, tools, policies, profiles, kpis] =
     await Promise.all([
       supabase
         .from("business_units")
         .select("id, name, head_person_id")
-        .order("name"),
+        .order("sort"),
       supabase
         .from("departments")
-        .select("id, name, unit_id, lead_person_id")
-        .order("name"),
+        .select("id, code, name, unit_id, lead_person_id"),
       supabase
         .from("people")
         .select(
@@ -95,7 +100,14 @@ export async function loadPanelOptions(
       ),
       supabase
         .from("role_profiles")
-        .select("role, capacity_points_per_week, daily_update_required"),
+        .select(
+          "role, home_page, capacity_points_per_week, daily_update_required, default_kpi_codes, get_started_steps, joiner_items",
+        ),
+      supabase
+        .from("kpi_definitions")
+        .select("code, name, role, department_code")
+        .eq("retired", false)
+        .order("sort"),
     ]);
   if (units.error || departments.error || people.error) return null;
   const toolList = Array.isArray(tools.data?.[0]?.value)
@@ -107,8 +119,9 @@ export async function loadPanelOptions(
       name: u.name,
       head_person_id: u.head_person_id,
     })),
-    departments: (departments.data ?? []).map((d) => ({
+    departments: inMenuOrder(departments.data ?? []).map((d) => ({
       id: d.id,
+      code: d.code,
       name: d.name,
       unit_id: d.unit_id,
       lead_person_id: d.lead_person_id,
@@ -143,11 +156,22 @@ export async function loadPanelOptions(
     policies: [
       ...new Set((policies?.rows ?? []).map((p) => p.policy).filter(Boolean)),
     ].sort(),
-    roleProfiles: (profiles.error ? [] : (profiles.data ?? [])).map((p) => ({
-      role: p.role,
-      capacity_points_per_week: p.capacity_points_per_week,
-      daily_update_required: p.daily_update_required,
-    })),
+    roleProfiles: (profiles.error ? [] : (profiles.data ?? [])).map((p) => {
+      const profile = profileFromRow(p);
+      return {
+        role: p.role,
+        capacity_points_per_week: p.capacity_points_per_week,
+        daily_update_required: p.daily_update_required,
+        kpi_codes: profile.default_kpi_codes,
+        items: profile.joiner_items.map((i) => ({
+          item: i.item,
+          owner: i.owner,
+          days: i.due_working_days,
+        })),
+        steps: profile.get_started_steps.map((x) => x.label),
+      };
+    }),
+    kpis: kpis.error ? null : (kpis.data ?? []),
   };
 }
 

@@ -329,3 +329,213 @@ export function syncText(account: {
     ? { text: "Read every night", tone: "ok" }
     : { text: "Not read yet", tone: "neutral" };
 }
+
+// ---------------------------------------------------------------- the first view: ten days
+
+export const DAYS_AHEAD = 10;
+/** Today and the nine days after it. */
+export const nextDays = (today: string) => ({
+  from: today,
+  to: addDays(today, DAYS_AHEAD - 1),
+});
+
+/** The one thing to do next: a status to press, or a form on the post's own page. */
+export type NextStep =
+  { move: ContentStatus } | { open: string; hash: string } | null;
+
+/**
+ * The step offered on a day card. A step that needs a form (QC, the client's answer, the link of the live post) opens
+ * the post. The rules are those of nextStatuses; the database refuses anything else.
+ */
+export function nextStep(
+  post: PostState & {
+    format: ContentFormat;
+    social_account_id: string | null;
+  },
+  who: {
+    /** Works on posts of this brand. */
+    write: boolean;
+    teamLead: boolean;
+    /** May record what the client said. */
+    answers: boolean;
+    internal: boolean;
+    /** Owns the post and may not check it. */
+    mine: boolean;
+  },
+): NextStep {
+  const check: NextStep =
+    who.write && who.teamLead && !who.mine
+      ? { open: "Do the QC", hash: "post-qc" }
+      : null;
+  if (qcSkipped(post)) return check;
+  if (post.status === "client_review" && who.answers)
+    return { open: "Record the answer", hash: "post-reviews" };
+  if (!who.write) return null;
+  switch (post.status) {
+    case "idea":
+      return { move: "brief" };
+    case "brief":
+      return { move: "in_production" };
+    case "in_production":
+    case "changes_requested":
+      return post.published_at === null ? { move: "internal_review" } : null;
+    case "internal_review":
+      if (!post.qc_passed_at) return check;
+      return who.internal
+        ? { open: "Approve", hash: "post-next" }
+        : { move: "client_review" };
+    case "approved":
+      return needsAccount(post)
+        ? { open: "Choose the account", hash: "post-out" }
+        : { move: "scheduled" };
+    case "scheduled":
+      return { open: "Mark as published", hash: "post-next" };
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------- this month, planned against published
+
+const POST_WORDS =
+  /\b(posts?|reels?|stor(y|ies)|carousels?|shorts?|videos?|statics?|blogs?|newsletters?)\b/i;
+/** Units that do not say what is counted. */
+const VAGUE =
+  /^(nos?\.?|numbers?|pieces?|items?|units?|creatives?|assets?|contents?)$/i;
+
+/** A line of the SOW that is counted in posts. A report or an hour of replies is not a post. */
+export function isPostLine(line: {
+  unit: string | null;
+  deliverable: string;
+}): boolean {
+  const unit = line.unit?.trim() ?? "";
+  if (unit === "" || VAGUE.test(unit)) return POST_WORDS.test(line.deliverable);
+  return POST_WORDS.test(unit);
+}
+
+/** One row of public.department_deliverables, as far as it is used here. */
+export interface PlanLine {
+  brand_id: string;
+  brand_slug: string;
+  brand_name: string;
+  deliverable: string;
+  unit: string | null;
+  planned_qty: number | null;
+  /** null: nothing is counted yet, which is not 0. */
+  total_qty: number | null;
+  behind: boolean;
+  /** A newer version of the scope has the plan of this month too. */
+  replaced: boolean;
+}
+export interface PlanAccount {
+  brand_id: string;
+  posts_per_month_target: number | null;
+  brand: { slug: string; name: string } | null;
+}
+export interface PlanPost {
+  brand_id: string;
+  status: ContentStatus;
+  published_at: string | null;
+  sow_item_id: string | null;
+  brand: { slug: string; name: string } | null;
+}
+
+export interface MonthPlan {
+  brand_id: string;
+  /** null: a brand whose name is hidden from the reader. */
+  brand: { slug: string; name: string } | null;
+  /** Where the plan comes from; null: no plan is recorded. */
+  from: "sow" | "accounts" | null;
+  planned: number | null;
+  /** null: nothing is counted yet. */
+  published: number | null;
+  scheduled: number;
+  /** On the calendar, not scheduled and not out. */
+  inWork: number;
+  /** Planned posts with no place on the calendar; null without a plan. */
+  toPlan: number | null;
+  /** Out, but on no SOW line, so the SOW does not count them. */
+  unlinked: number;
+  /** Accounts of the brand without a monthly plan, when the plan comes from the accounts. */
+  accountsWithout: number;
+  behind: boolean;
+}
+
+const sum = (numbers: readonly number[]) => numbers.reduce((a, b) => a + b, 0);
+
+/**
+ * Each brand's month: the plan of its SOW and what was delivered on it; without such lines, the monthly plan of its
+ * social accounts and the posts of the month that went out. Neither: said, never 0 (G-10). Behind first, then A to Z.
+ */
+export function monthPlans(
+  lines: readonly PlanLine[],
+  accounts: readonly PlanAccount[],
+  posts: readonly PlanPost[],
+): MonthPlan[] {
+  const postLines = lines.filter(isPostLine);
+  const brands = new Map<string, MonthPlan["brand"]>();
+  for (const line of postLines)
+    brands.set(line.brand_id, { slug: line.brand_slug, name: line.brand_name });
+  for (const row of [...accounts, ...posts])
+    brands.set(row.brand_id, brands.get(row.brand_id) ?? row.brand);
+
+  return [...brands]
+    .map(([brand_id, brand]): MonthPlan => {
+      const own = postLines.filter((l) => l.brand_id === brand_id);
+      const mine = accounts.filter((a) => a.brand_id === brand_id);
+      const month = posts.filter((p) => p.brand_id === brand_id);
+      const out = month.filter((p) => p.published_at !== null);
+      const scheduled = month.filter(
+        (p) => p.published_at === null && p.status === "scheduled",
+      ).length;
+      const inWork = month.length - out.length - scheduled;
+      const targets = mine.flatMap((a) => a.posts_per_month_target ?? []);
+      const quantities = own.flatMap((l) =>
+        l.replaced ? [] : (l.planned_qty ?? []),
+      );
+      const from =
+        quantities.length > 0 ? "sow" : targets.length > 0 ? "accounts" : null;
+      const counted = own.flatMap((l) => l.total_qty ?? []);
+      const planned =
+        from === "sow"
+          ? sum(quantities)
+          : from === "accounts"
+            ? sum(targets)
+            : null;
+      const published =
+        from === "sow"
+          ? counted.length > 0
+            ? sum(counted)
+            : null
+          : out.length;
+      return {
+        brand_id,
+        brand,
+        from,
+        planned,
+        published,
+        scheduled,
+        inWork,
+        toPlan:
+          planned === null
+            ? null
+            : Math.max(
+                0,
+                planned -
+                  Math.max(published ?? 0, out.length) -
+                  scheduled -
+                  inWork,
+              ),
+        unlinked:
+          from === "sow" ? out.filter((p) => p.sow_item_id === null).length : 0,
+        accountsWithout: from === "accounts" ? mine.length - targets.length : 0,
+        behind: from === "sow" && own.some((l) => l.behind),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.behind) - Number(a.behind) ||
+        Number(!a.brand) - Number(!b.brand) ||
+        (a.brand?.name ?? "").localeCompare(b.brand?.name ?? ""),
+    );
+}

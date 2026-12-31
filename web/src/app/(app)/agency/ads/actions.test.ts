@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asksStudio } from "./_lib/model";
 
 const requireMe = vi.fn(async () => ({
   role: "team_lead",
@@ -13,6 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 let result: { data: unknown; error: unknown };
+/** One answer after the other, when a call makes two requests that differ. */
+let next: (() => typeof result) | null = null;
 const rpc = vi.fn();
 const filters: unknown[][] = [];
 const writes: [string, string, Record<string, unknown>][] = [];
@@ -44,7 +47,7 @@ vi.mock("@/lib/supabase/server", () => ({
         };
       let table = "";
       query.then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve(result).then(resolve);
+        Promise.resolve(next ? next() : result).then(resolve);
       return { query, on: (name: string) => ((table = name), query) };
     };
     return {
@@ -90,18 +93,20 @@ describe("every action and loader", () => {
       ...Object.values(actions).map((action) => () => action({}, form({}))),
       () => data.loadAccounts("month"),
       () => data.loadAccount(ID),
-      () => data.loadDays(ID, "2026-12-01", "2026-12-02"),
+      () => data.loadDays([ID], "2026-12-01", "2026-12-02"),
       () => data.loadCampaigns(ID, "month"),
       () => data.loadAds(ID),
       () => data.loadChanges(ID),
       () => data.loadChecks(ID),
       () => data.loadOwners(BRAND),
-      () => data.loadStudioId(),
+      () => data.loadToday([]),
+      () => data.loadLinks(BRAND),
+      () => data.loadAsked([ID]),
       () => data.loadStudioItems(BRAND),
       () => data.loadBrands(),
       () => data.loadBrandRights(BRAND),
     ];
-    expect(Object.keys(actions)).toHaveLength(9);
+    expect(Object.keys(actions)).toHaveLength(10);
     for (const call of calls)
       await expect(call()).rejects.toThrow("signed out");
     expect(filters).toEqual([]);
@@ -475,5 +480,89 @@ describe("change log and tracking checks", () => {
       ["set_ad_account_archived", { p_ad_account_id: ID, p_archived: true }],
       ["set_ad_account_archived", { p_ad_account_id: ID, p_archived: false }],
     ]);
+  });
+});
+
+describe("asking Studio to replace an ad", () => {
+  const ASK = { ad_creative_id: ID, brand_id: BRAND, due_on: "2999-01-08" };
+  const PLACES = [
+    { id: "studio-id", code: "studio" },
+    { id: "ads-id", code: "performance_ads" },
+  ];
+  const as = (role: string, department: { id: string } | null) =>
+    requireMe.mockResolvedValue({
+      role,
+      person: { id: "me" },
+      department,
+    } as never);
+
+  it("files a handoff that names the ad, from the person's own department", async () => {
+    result = { data: PLACES, error: null };
+    as("account_manager", { id: "am-id" });
+    expect(await actions.askStudio({}, form(ASK))).toMatchObject({
+      saved: true,
+    });
+    expect(writes).toEqual([
+      [
+        "handoffs",
+        "insert",
+        {
+          from_department_id: "am-id",
+          to_department_id: "studio-id",
+          brand_id: BRAND,
+          ad_creative_id: ID,
+          due_on: "2999-01-08",
+          requested_by: "me",
+          status: "requested",
+        },
+      ],
+    ]);
+    // A head of several departments asks in the name of Performance ads.
+    writes.length = 0;
+    as("founder", { id: "management-id" });
+    await actions.askStudio({}, form(ASK));
+    expect(writes[0][2].from_department_id).toBe("ads-id");
+  });
+
+  it("writes nothing without a day, for a day gone by, or without a department", async () => {
+    result = { data: PLACES, error: null };
+    as("team_lead", { id: "ads-id" });
+    for (const due_on of ["", "2020-01-01", "soon"])
+      expect(
+        (await actions.askStudio({}, form({ ...ASK, due_on }))).fields?.due_on,
+      ).toBeTruthy();
+    as("team_lead", null);
+    expect((await actions.askStudio({}, form(ASK))).error).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it("Studio does not hand work to itself; a head of Studio's branch asks for Performance ads", async () => {
+    result = { data: PLACES, error: null };
+    as("team_lead", { id: "studio-id" });
+    expect((await actions.askStudio({}, form(ASK))).error).toMatch(
+      /nobody to hand this to/,
+    );
+    expect(writes).toEqual([]);
+    expect(asksStudio("team_lead", "studio")).toBe(false);
+    expect(asksStudio("team_lead", "performance_ads")).toBe(true);
+    expect(asksStudio("operations_head", "studio")).toBe(true);
+  });
+
+  it("says that Studio was asked already, by whoever it was", async () => {
+    as("team_lead", { id: "ads-id" });
+    const found = { data: PLACES, error: null };
+    const refused = {
+      data: null,
+      error: {
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "handoffs_ad_creative_id_idx"',
+      },
+    };
+    const answers = [found, refused];
+    next = () => answers.shift()!;
+    const said = await actions.askStudio({}, form(ASK));
+    next = null;
+    expect(said.error).toContain("already been asked");
   });
 });

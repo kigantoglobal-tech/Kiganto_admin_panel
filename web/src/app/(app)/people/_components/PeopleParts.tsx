@@ -1,23 +1,21 @@
-import { Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { MessageButton } from "@/components/chats/MessageButton";
+import { BarLine } from "@/components/data/Bar";
 import { EmptyState } from "@/components/data/EmptyState";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
-import { FormSelect } from "@/components/forms/FormSelect";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { Table, Td, Th } from "@/components/data/Table";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { Button } from "@/components/ui/button";
-import { APP_ROLES, ENUM_VALUES, enumLabel, roleLabel } from "@/lib/enums";
+import { roleWithDepartment } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   cancelLabel,
   daysText,
-  type DirectoryFilters,
   type DirectoryRow,
   type HrRequestRow,
   LEAVE_LABEL,
@@ -35,9 +33,7 @@ import {
   LeaveButtons,
 } from "./PeopleForms";
 
-const TH = "px-3 py-2 font-medium";
-const TD = "px-3 py-1.5 align-top";
-
+/** A titled part of a page: the heading above, a white card below. */
 export function Card({
   title,
   id,
@@ -48,15 +44,9 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="bg-card flex flex-col gap-3 rounded-xl border p-4"
-    >
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
+    <Section id={`${id}-section`} headingId={id} title={title}>
       {children}
-    </section>
+    </Section>
   );
 }
 
@@ -66,11 +56,11 @@ export function TabLinks({
   current,
 }: {
   label: string;
-  tabs: readonly { id: string; label: string; href: string }[];
+  tabs: readonly { id: string; label: ReactNode; href: string }[];
   current: string;
 }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-1">
       {tabs.map((t) => (
         <FilterLink key={t.id} href={t.href} active={t.id === current}>
           {t.label}
@@ -116,144 +106,61 @@ export const personAnchor = (id: string) =>
 
 // ---------------------------------------------------------------- directory
 
-export function DirectoryFilterForm({
-  filters,
-  departments,
-  leavers,
-  page = "/people",
-}: {
-  filters: DirectoryFilters;
-  departments: Place[];
-  leavers: boolean;
-  /** The page that shows what was found. */
-  page?: string;
-}) {
-  const select = "w-full sm:w-44";
-  return (
-    <form
-      action={page}
-      method="get"
-      role="search"
-      aria-label="Find people"
-      className="flex flex-wrap items-end gap-3"
-    >
-      <label className="flex w-full flex-col gap-1 text-sm font-medium sm:w-60">
-        Search
-        <input
-          key={filters.q}
-          type="search"
-          name="q"
-          maxLength={80}
-          placeholder="Name, email or designation"
-          defaultValue={filters.q}
-          className={`${INPUT} font-normal`}
-        />
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Department
-        <FormSelect
-          name="department"
-          defaultValue={filters.department}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Every department</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Role
-        <FormSelect
-          name="role"
-          defaultValue={filters.role}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Every role</option>
-          {APP_ROLES.map((role) => (
-            <option key={role} value={role}>
-              {roleLabel(role)}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Status
-        <FormSelect
-          name="status"
-          defaultValue={filters.status}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Everyone here now</option>
-          {(leavers
-            ? ENUM_VALUES.employment_status
-            : (["onboarding", "active"] as const)
-          ).map((status) => (
-            <option key={status} value={status}>
-              {enumLabel("employment_status", status)}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <Button type="submit" variant="outline">
-        <Search aria-hidden="true" />
-        Find
-      </Button>
-    </form>
-  );
-}
+/** HR's column: whether the joining documents are in. No percentage is stored, so none is shown. */
+const RECORD = {
+  in: "Complete",
+  out: "Missing",
+  unknown: "No checklist",
+} as const;
 
+/**
+ * The employee master (P:1476). `record`, for HR: whose joining documents are
+ * in; "unread" when that could not be read.
+ */
 export function DirectoryTable({
   rows,
   alerts,
   badges,
+  record = null,
+  me = null,
 }: {
   rows: DirectoryRow[];
   alerts: Map<string, AlertBadgeCount>;
   badges: boolean;
+  record?: Map<string, boolean> | "unread" | null;
+  /** The reader's id: everybody else can be written to from here. */
+  me?: string | null;
 }) {
   return (
-    // relative: the screen-reader text inside must not widen the page.
-    <ScrollRegion label="People directory" className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label="People directory">
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            <th scope="col" className={TH}>
-              Person
-            </th>
-            <th scope="col" className={TH}>
-              Role
-            </th>
-            <th scope="col" className={TH}>
-              Department
-            </th>
-            <th scope="col" className={TH}>
-              Manager
-            </th>
-            <th scope="col" className={TH}>
-              Contact
-            </th>
-            <th scope="col" className={TH}>
-              Status
-            </th>
-            {badges ? (
-              <th scope="col" className={TH}>
-                <span className="sr-only">Remarks and alerts</span>
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
+    <Table label="People directory" stack>
+      <thead>
+        <tr>
+          <Th>Person</Th>
+          <Th>Role</Th>
+          <Th>Manager</Th>
+          <Th>Status</Th>
+          {record ? <Th>Record</Th> : null}
+          {badges ? (
+            <Th>
+              <span className="sr-only">Remarks and alerts</span>
+            </Th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const papers =
+            record === null || record === "unread"
+              ? undefined
+              : record.get(row.id);
+          return (
             <tr
               key={row.id}
               data-person={row.id}
               data-remark-anchor={personAnchor(row.id)}
-              className="group/badge border-t"
+              className="group/badge"
             >
-              <td className={TD}>
+              <Td>
                 <Link
                   href={`/people/${row.id}`}
                   className="font-medium underline-offset-4 hover:underline"
@@ -261,36 +168,85 @@ export function DirectoryTable({
                   {row.name}
                 </Link>
                 <span className="text-muted-foreground block text-xs">
-                  {row.designation ?? "Designation not recorded"}
+                  {row.email}
                 </span>
-              </td>
-              <td className={TD}>{roleLabel(row.role)}</td>
-              <td className={TD}>
-                {row.department?.name ?? "No department"}
-                <span className="text-muted-foreground block text-xs">
-                  {row.unit?.name ?? "Unit not recorded"}
-                </span>
-              </td>
-              <td className={TD}>{row.manager?.name ?? "No manager"}</td>
-              <td className={TD}>
-                {row.email}
                 <span className="text-muted-foreground block text-xs">
                   {row.phone ?? "No work phone"}
                 </span>
-              </td>
-              <td className={TD}>
+                {me && row.id !== me && row.status !== "exited" ? (
+                  <MessageButton personId={row.id} name={row.name} />
+                ) : null}
+              </Td>
+              <Td l="Role">
+                {roleWithDepartment(
+                  row.role,
+                  row.department?.name,
+                  "No department",
+                )}
+                <span className="text-muted-foreground block text-xs">
+                  {row.designation ?? "Designation not recorded"} ·{" "}
+                  {row.unit?.name ?? "Unit not recorded"}
+                </span>
+              </Td>
+              <Td l="Manager">{row.manager?.name ?? "No manager"}</Td>
+              <Td l="Status">
                 <StatusChip enumName="employment_status" value={row.status} />
-              </td>
+              </Td>
+              {record ? (
+                <Td
+                  l="Record"
+                  data-record={
+                    papers === undefined ? "unknown" : String(papers)
+                  }
+                  className={
+                    papers === false
+                      ? "text-status-critical font-medium"
+                      : papers === undefined
+                        ? "text-muted-foreground"
+                        : undefined
+                  }
+                >
+                  {record === "unread"
+                    ? "Not loaded"
+                    : papers === undefined
+                      ? RECORD.unknown
+                      : papers
+                        ? RECORD.in
+                        : RECORD.out}
+                </Td>
+              ) : null}
               {badges ? (
-                <td className={TD}>
+                <Td>
                   <PersonBadges person={row} alert={alerts.get(row.id)} show />
-                </td>
+                </Td>
               ) : null}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}
+
+/** People in each unit now, a bar for each (P:1477). */
+export function Headcount({
+  lines,
+}: {
+  lines: { id: string; name: string; people: number }[];
+}) {
+  const most = Math.max(1, ...lines.map((l) => l.people));
+  return (
+    <ul>
+      {lines.map((line) => (
+        <li key={line.id} data-headcount={line.people}>
+          <BarLine
+            label={line.name}
+            percent={(line.people / most) * 100}
+            text={String(line.people)}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Section as PageSection } from "@/components/data/Section";
 
 export function Fact({
   label,
@@ -17,7 +18,10 @@ export function Fact({
 
 export function Facts({ children }: { children: ReactNode }) {
   return (
-    <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</dl>
+    // As many beside each other as fit: a section may have half the page.
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-4">
+      {children}
+    </dl>
   );
 }
 
@@ -32,16 +36,14 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section
+    <PageSection
       id={id}
-      aria-labelledby={`${id}-title`}
-      className="bg-card flex scroll-mt-20 flex-col gap-4 rounded-xl border p-4"
+      title={title}
+      headingId={`${id}-title`}
+      className="scroll-mt-20"
     >
-      <h2 id={`${id}-title`} className="text-base font-semibold">
-        {title}
-      </h2>
       {children}
-    </section>
+    </PageSection>
   );
 }
 

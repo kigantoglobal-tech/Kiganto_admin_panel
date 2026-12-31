@@ -16,7 +16,8 @@
 # alert input names a real column, every column has someone who fills it, and every
 # role named exists. A failed check stops the run with a message.
 
-import csv, json, os, re, sys
+import csv, datetime, json, os, re, sys
+import sheet_words, xlsx  # beside this file: the words of the sheets, and the writer of their workbooks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -65,7 +66,7 @@ def E(name, values, note=""):
 E("app_role", " ".join(r[1] for r in ROLES), "One role per person; extra reach comes from access_grants.")
 E("employment_status", "onboarding active on_leave notice exited")
 E("employment_type", "full_time part_time intern contract consultant")
-E("brand_kind", "client internal", "internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue.")
+E("brand_kind", "client internal", "internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue.")
 E("brand_status", "onboarding active paused notice churned")
 E("health", "green amber red")
 E("member_role", "account_manager team_lead executor reviewer observer")
@@ -80,6 +81,7 @@ E("qualification", "unqualified qualified disqualified")
 E("call_kind", "sales_call c1 c2 growth_plan negotiation account_review")
 E("call_status", "scheduled completed no_show cancelled rescheduled")
 E("proposal_status", "drafting in_review approved sent revised accepted rejected expired")
+E("pitch_outcome", "waiting accepted declined cancelled", "cancelled = logged by mistake; a pitch is never deleted.")
 E("contact_channel", "call email whatsapp meeting other")
 E("checklist_status", "pending done not_applicable")
 E("invoice_kind", "pro_forma tax_invoice credit_note")
@@ -93,6 +95,8 @@ E("task_status", "draft assigned acknowledged in_progress blocked submitted unde
   "From the blueprint, section 5.2.")
 E("priority", "low normal high urgent")
 E("effort", "xs s m l xl", "Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same.")
+E("recurring_receiver", "lead person role brand_managers",
+  "Who gets the tasks of recurring work: the lead of the department; one person; everybody who has a role; the Account Manager of each active client brand, one task for each brand.")
 E("task_source", "manual remark alert decision template recurring improvement import")
 E("review_decision", "approved changes_requested rejected")
 E("blocker_status", "open resolved cancelled")
@@ -126,11 +130,13 @@ E("thread_status", "open answered done_check resolved reopened cancelled",
   "Overdue is derived: due_at < now() and status in (open, reopened).")
 E("message_kind", "message system")
 E("participant_role", "raiser assignee mentioned watcher")
+E("chat_kind", "direct group", "direct: exactly one for two people; group: has a name and an owner (Q-51).")
+E("chat_role", "owner member", "The owner of a group renames it and adds and removes people.")
 E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
 E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
-E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push brevo")
 E("run_status", "running ok partial failed")
 E("delivery_state", "waiting sending sent skipped failed provider_off",
   "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
@@ -142,6 +148,9 @@ E("setup_request_kind", "department_lead unit_head scope_grant brand_account_man
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
 E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
+E("sheet_file_status", "looking connected failed off", "A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off")
+E("sheet_tab_status", "found checking ready first live stopped off", "One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used")
+E("sheet_row_status", "saved incomplete waiting refused gone", "One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays)")
 E("sheet_column_type", "text number money date yes_no list")
 
 # --------------------------------------------------------------------------------------
@@ -164,7 +173,7 @@ def T(name, module, purpose, cols, nk=None, when="", rls="", bare=False):
 # ---------------- Organisation ----------------
 T("business_units", "Organisation", "The four teams plus shared functions and management.", """
 code: text req uniq imp @admin -- agency, studio, ai_studio, tech, shared, management
-name: text req imp @admin -- Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management
+name: text req imp @admin -- Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management
 tagline: text imp @admin -- e.g. Discover. Market. Grow.
 head_person_id: uuid fk:people imp @founder/bh -- Business-unit head where one exists (Digital Marketing Head for Agency)
 active: boolean def:true @admin -- Hidden from pickers when false
@@ -320,7 +329,7 @@ role_on_brand: enum:member_role req imp @am/tl -- account_manager, team_lead, ex
 department_id: uuid fk:departments imp @am/tl -- Which department they serve it for
 from_date: date req def:current_date imp @am/tl -- Start
 to_date: date imp @am/tl -- End (keeps history)
-""", when="When staffing changes", rls="Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people of a unit they head (or their home unit, never management) to brands with a live contract line of that unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).")
+""", when="When staffing changes", rls="Same as the brand. Written by the brand's writers; the Operations Head also assigns people of every unit that works for clients (user decision 2026-12-28), the Digital Marketing Head people of a unit they head (or their home unit, never management), to brands with a live contract line of that same unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).")
 
 T("brand_links", "Clients", "Quick-access links on the brand page (Ads Manager, Drive, analytics). Never passwords.", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
@@ -447,6 +456,18 @@ note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
 # ---------------- Sales ----------------
+T("service_pitches", "Sales", "Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).", """
+brand_id: uuid req fk:brands @sales_head/am -- Brand it was offered to
+department_id: uuid req fk:departments @sales_head/am -- Team that would do the work: one column of the matrix
+service_id: uuid fk:services @sales_head/am -- The one service offered, of that team; empty = its work in general
+pitched_by: uuid req fk:people @sys -- Who offered it: whoever logs it
+pitched_on: date req def:current_date @sales_head/am -- Day it was offered; not after today
+outcome: enum:pitch_outcome req def:'waiting' @sales_head/am -- waiting, accepted, declined, cancelled
+outcome_by: uuid fk:people @sys -- Who set the outcome
+outcome_at: timestamptz @sys -- When
+note: text @sales_head/am -- What was offered or answered
+""", when="When a service is offered", rls="Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.")
+
 T("opportunities", "Sales", "Every lead from first contact to active client, lost or nurture.", """
 code: text req uniq @sys -- OPP-0001
 company_name: text req imp @sales/sales_ops -- Prospect name
@@ -700,10 +721,13 @@ department_id: uuid fk:departments imp @tl -- Department
 service_id: uuid fk:services imp @tl -- Service
 items: jsonb req imp @tl -- [{title, effort, offset_days, reviewer_role}]
 recurrence: text imp @tl -- RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25
-brand_id: uuid fk:brands @tl -- Client the tasks are for; one the writer may use
-instructions: text @tl -- What to do; every task it makes gets a copy
-due_time: time @tl -- Time of day the tasks are due, in India; empty is the end of the working day
-starts_on: date @tl -- First day; nothing is made for a day before it
+gives_to: enum:recurring_receiver req def:'lead' imp @tl -- Who gets the tasks: lead, person, role or brand_managers
+person_id: uuid fk:people imp @tl -- With person: who; somebody of the department when there is one
+for_role: enum:app_role imp @tl -- With role: everybody who has it, in the department when there is one
+brand_id: uuid fk:brands imp @tl -- Client the tasks are for; one the writer may use
+instructions: text imp @tl -- What to do; every task it makes gets a copy
+due_time: time imp @tl -- Time of day the tasks are due, in India; empty is the end of the working day
+starts_on: date imp @tl -- First day; nothing is made for a day before it
 active: boolean def:true @tl -- On or off
 """, when="When a routine changes", rls="Department reads; Team Lead writes.")
 
@@ -736,6 +760,8 @@ accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
 decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
 studio_item_id: uuid fk:studio_items @tl/emp -- Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)
+ad_creative_id: uuid fk:ad_creatives @tl/emp -- Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9)
+not_needed: boolean req def:false @sys -- Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
@@ -1233,7 +1259,7 @@ attempts: int req def:0 @sys -- Tries so far
 next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
 address_key: text @sys -- SHA-256 of the address or number it goes to, so that one address gets a report once
 detail: text @sys -- Why it was skipped or failed; a short code, never personal data
-provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+provider: text @sys -- The service that took it: brevo, gmail, resend or whatsapp_cloud
 message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
 sent_at: timestamptz @sys -- Handed to the service
 delivered_at: timestamptz @sys -- WhatsApp says it arrived
@@ -1267,6 +1293,10 @@ direction: text req @sys -- up or down is better
 cadence: enum:period_type req @sys -- Review cadence
 weight: numeric(5,2) @founder/bh -- Weight in the role scorecard (to confirm)
 active: boolean def:false @founder/bh -- Activated after target and baseline are set
+evidence: text @sys -- Where the evidence comes from, in plain words
+cadence_text: text @sys -- How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in
+sort: int @sys -- Place on the scorecard
+retired: boolean req def:false @sys -- On no scorecard any more; its old numbers stay
 """, bare=True, when="Monthly review in rollout, then quarterly", rls="Everyone reads definitions. Founder and Business Head activate and weigh.")
 
 T("kpi_targets", "Management", "Targets per person, department, unit, role or company.", """
@@ -1603,6 +1633,38 @@ emoji: text req @emp -- One of: ack, thumbs_up, eyes; none when it was taken bac
 thread_id: uuid fk:threads @sys -- The remark of the message: an open chat listens by it
 """, bare=True, when="Any time", rls="Same as the thread.")
 
+T("chats", "Collaboration", "A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.", """
+kind: enum:chat_kind req @emp -- direct or group
+name: text @emp -- Name of a group, 1 to 80 characters; empty for a direct chat
+direct_key: text uniq @sys -- The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group
+last_message_at: timestamptz @sys -- Sorting
+""", when="Any time", rls="Only the people who are in it now. Not the Founder, not HR, not the Portal Admin; not in the audit log, the search, an export or the digest.")
+
+T("chat_members", "Collaboration", "Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.", """
+chat_id: uuid req fk:chats @sys -- Chat
+person_id: uuid req fk:people @emp -- Person
+role: enum:chat_role req def:'member' @sys -- owner or member
+joined_at: timestamptz req def:now() @sys -- When they came in, the last time; the longest in the group follows an owner who leaves
+left_at: timestamptz @sys -- When they left or were removed; from then on they read nothing of it
+last_read_at: timestamptz @sys -- Unread counts
+muted: boolean req def:false @emp -- Told only when somebody mentions them
+""", bare=True, when="Automatic", rls="Only the people who are in the chat now.")
+
+T("chat_messages", "Collaboration", "Messages in a chat. Edits keep the original; removal leaves a marker.", """
+chat_id: uuid req fk:chats @sys -- Chat
+author_id: uuid req fk:people @sys -- Author
+body: text req @emp -- Text (plain text with @mentions and links)
+mentions: uuid[] @sys -- Mentioned people, all of them in the chat
+attachments: jsonb @emp -- [{name, url}] links or storage paths
+reply_to_id: uuid fk:chat_messages @emp -- The message it answers, in the same chat
+kind: enum:message_kind req def:'message' @sys -- message or system (who came, left, renamed)
+system_event: text @sys -- created, renamed, added, removed, left, owner
+edited_at: timestamptz @sys -- Last edit
+original_body: text @sys -- Body before the first edit; everyone in the chat can look at it
+removed_at: timestamptz @sys -- Soft removal
+removed_content: jsonb @sys -- What a removed message said: {body, original_body, attachments}. Nobody signed in reads it
+""", when="Any time", rls="Only the people who are in the chat now.")
+
 T("notifications", "Collaboration", "One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.", """
 recipient_id: uuid req fk:people @sys -- Who gets it
 kind: text req @sys -- See spec/notification_kinds.json
@@ -1796,6 +1858,75 @@ applied_at: timestamptz @sys -- Applied
 file_sha256: text @sys -- SHA-256 of the checked file (apply must send the same file)
 """, when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
 
+T("sheet_files", "Platform", "Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.", """
+file_id: text req uniq @sys -- Google's id of the file, from its link
+title: text @sys -- Its name in Google Drive
+status: enum:sheet_file_status req def:'looking' @sys -- Lifecycle
+connected_by: uuid req fk:people @sys -- Who pasted the link
+error: text @sys -- Why it cannot be read, a short code (never a provider's text)
+fails: int req def:0 @sys -- Failed reads in a row
+last_ok_at: timestamptz @sys -- Last good look
+last_change_at: timestamptz @sys -- Last look that found something new; it is looked at more often for a while after
+next_look_at: timestamptz req def:now() @sys -- When it is read again at the latest
+touched_at: timestamptz @sys -- When Google last said that it changed
+busy_until: timestamptz @sys -- A run is reading it, until then at the latest
+run_id: uuid @sys -- That run; one that lost its turn writes nothing
+share_note: text @sys -- Who can write in it, in words, as Google says it
+share_warning: text @sys -- Whoever can open it reads more there than in the panel: which tabs, and who
+prepare: text[] @sys -- Kinds whose tabs are still to be made in it
+shared: jsonb @sys -- Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it
+channel_id: uuid @sys -- Google's notice channel for it
+channel_until: timestamptz @sys -- When that channel ends; a new one is made before
+""", when="When a sheet is connected; then live", rls="Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.")
+
+T("sheet_tabs", "Platform", "One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.", """
+file_id: uuid req fk:sheet_files @sys -- File
+gid: bigint req @sys -- Google's number of the tab; it stays when the tab is renamed or moved
+title: text req @sys -- Its name
+kind: text @founder/bh/admin -- What its rows are: a kind of private.sheet_kinds()
+department_id: uuid fk:departments @founder/bh/admin -- Team; used when a new row leaves department_code empty
+person_id: uuid fk:people @founder/bh/admin -- Whose rights it has
+person_role: enum:app_role @sys -- Their role when they pressed Take over; another role stops the tab
+status: enum:sheet_tab_status req def:'found' @sys -- Lifecycle
+stopped_for: text @sys -- Why it stopped, in plain words
+header: text[] @sys -- Its first row as last read
+notes: jsonb @sys -- What was recognised in the header: {used, unused, missing, problem}
+preview: jsonb @sys -- The first rows as checked before the take-over: {rows, ok, problems}
+rows_total: int req def:0 @sys -- Rows with something in them at the last read
+content_hash: text @sys -- SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it
+started_at: timestamptz @sys -- When Take over was pressed
+leaders: jsonb @sys -- The people with a leading role that were named and confirmed with it: [{row, email, name, role}]
+tried_at: timestamptz @sys -- When the waiting and refused rows were last tried
+saved_at: timestamptz @sys -- Last time a row of it was saved
+laid_out: boolean req def:false @sys -- The state and id columns are in the sheet
+lists_hash: text @sys -- Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added
+""", when="When a sheet is connected; then live", rls="Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.")
+
+T("sheet_rows", "Platform", "Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.", """
+tab_id: uuid req fk:sheet_tabs @sys -- Tab
+row_key: text req @sys -- The id in the hidden column. Nobody signed in reads it
+row_no: int @sys -- Row number at the last read
+record_id: uuid @sys -- The record
+status: enum:sheet_row_status req def:'incomplete' @sys -- Lifecycle
+message: text @sys -- What is wrong, or what was kept, in plain words; the same as in the sheet
+since: timestamptz @sys -- When it was first refused or began to wait
+saved_at: timestamptz @sys -- Last saved
+cells: jsonb @sys -- The cells as sheet and panel last agreed, by heading. Nobody signed in reads it
+seen: jsonb @sys -- The cells as last read. Nobody signed in reads it
+seen_hash: text @sys -- Hash of the row as last read. Nobody signed in reads it
+panel: jsonb @sys -- The record's values as they last agreed, by column. Nobody signed in reads it
+panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
+owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
+gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
+held: boolean req def:false @sys -- Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right
+same_as: uuid @sys -- A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one
+answer: text @sys -- What they said: same or other
+not_same: uuid[] @sys -- Records of which somebody said that this row is not one
+held_text: jsonb @sys -- What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it
+choices: jsonb @sys -- The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer
+from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
+""", when="Live", rls="As the tab, without the cells. Written by the system only.")
+
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """
 key: text pk @sys -- e.g. daily_update_cutoff
 value: jsonb req @founder/bh/admin -- Value
@@ -1822,6 +1953,7 @@ record_id: uuid @sys -- Record
 before: jsonb @sys -- Before (restricted fields masked)
 after: jsonb @sys -- After (restricted fields masked)
 ip: inet @sys -- Address
+source: text @sys -- Where it was changed when not in the panel: the Google Sheet and its tab (Q-49)
 """, bare=True, when="Automatic (triggers)", rls="Founder and Portal Admin. Nobody can update or delete.")
 
 # --------------------------------------------------------------------------------------
@@ -1829,6 +1961,7 @@ ip: inet @sys -- Address
 # --------------------------------------------------------------------------------------
 UNIQUES = {
     "thread_participants": [("pk", "thread_id person_id")],
+    "chat_members": [("pk", "chat_id person_id")],
     "message_reactions": [("pk", "message_id person_id emoji"), ("unique", "message_id person_id")],
     "notification_preferences": [("pk", "person_id kind")],
     "notifications": [("where kind = 'digest'", "recipient_id group_key")],
@@ -1851,6 +1984,9 @@ UNIQUES = {
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
     "client_report_deliveries": [("unique", "report_id revision contact_id channel"), ("where message_key is not null", "message_key")],
+    "service_pitches": [("where outcome = 'waiting' and service_id is not null", "brand_id service_id"),
+                        ("where outcome = 'waiting' and service_id is null", "brand_id department_id")],
+    "handoffs": [("where status in ('requested', 'accepted')", "ad_creative_id")],
     "sows": [("unique", "opportunity_id version")],
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
@@ -1882,6 +2018,8 @@ UNIQUES = {
     "work_sheets": [("where status <> 'archived'", "person_id")],
     "work_sheet_columns": [("unique", "work_sheet_id col_key")],
     "work_sheet_rows": [("unique", "work_sheet_id row_key")],
+    "sheet_tabs": [("unique", "file_id gid")],
+    "sheet_rows": [("unique", "tab_id row_key")],
 }
 
 # --------------------------------------------------------------------------------------
@@ -1891,6 +2029,8 @@ KPIS = []
 def K(code, role, name, formula, inputs, cadence, unit="pct", direction="up", dept=None, note=""):
     KPIS.append({"code": code, "role": role, "department": dept, "name": name, "formula": formula,
                  "inputs": inputs.split(), "cadence": cadence, "unit": unit, "direction": direction, "note": note})
+# The KPIs, their names and their order are the prototype's (user decision, 28 Dec 2026). The order below is the order on
+# every scorecard. What only the panel has stands after the prototype's own; its note says why it is kept.
 
 # Founder (blueprint 4.1)
 K("FND-01","founder","Company project health","Active projects by health (green / amber / red), count and percent.","projects.health projects.status","week","count")
@@ -1928,7 +2068,7 @@ K("HR-02","hr","Onboarding checklist completion","Joiner checklist items done by
 K("HR-03","hr","Leave processing SLA","Leave requests decided within the SLA / requests due x 100.","leave_requests.created_at leave_requests.decided_at","month")
 K("HR-04","hr","Appraisal completion","Reviews completed by due_on / reviews scheduled x 100.","performance_reviews.due_on performance_reviews.completed_at","cycle")
 K("HR-05","hr","Employee query resolution","HR requests resolved by due_at / due x 100.","hr_requests.due_at hr_requests.resolved_at","month")
-K("HR-06","hr","Policy acknowledgement","Acknowledged / assigned x 100.","policy_acknowledgements.assigned_on policy_acknowledgements.acknowledged_at","month")
+K("HR-06","hr","Training / policy acknowledgement","Acknowledged / assigned x 100.","policy_acknowledgements.assigned_on policy_acknowledgements.acknowledged_at","month")
 # Sales (4.5)
 K("SAL-01","sales_head","Qualified leads","Opportunities qualified in the period.","opportunities.qualification opportunities.created_at","week","count")
 K("SAL-02","sales_head","First-response SLA","New leads with first_contacted_at within the SLA (settings, 4 working hours) / new leads x 100.","opportunities.created_at opportunities.first_contacted_at","week")
@@ -1937,13 +2077,13 @@ K("SAL-04","sales_head","C2 to proposal rate","Proposals sent / opportunities wi
 K("SAL-05","sales_head","Proposal win rate","Opportunities reaching payment / proposals sent, same cohort x 100.","opportunities.won_at proposals.sent_at","month")
 K("SAL-06","sales_head","Revenue booked","Sum of signed contract value in the period (monthly fee x term + one-time fee).","contracts.signed_on contracts.monthly_fee contracts.term_months contracts.one_time_fee","month","inr")
 K("SAL-07","sales_head","CRM completeness","Open opportunities with owner, next_action, expected value and follow_up_on / open x 100.","opportunities.owner_id opportunities.next_action opportunities.expected_monthly_value opportunities.follow_up_on","week")
-K("SAL-08","sales_exec","Own pipeline movement","Own opportunities that moved stage in the week / own open opportunities x 100.","opportunity_stage_history.changed_at opportunities.owner_id","week")
+K("SAL-08","sales_exec","Own pipeline movement","Own opportunities that moved stage in the week / own open opportunities x 100.","opportunity_stage_history.changed_at opportunities.owner_id","week", note="Only in the panel: the prototype has no Sales executive, who would have no scorecard without it.")
 # Sales Operations (4.5A)
 K("SOP-01","sales_ops","Lead assignment accuracy","Leads assigned within the routing SLA (settings, 2 working hours) and not reassigned for wrong owner / leads due x 100.","opportunities.created_at opportunities.owner_assigned_at","week")
 K("SOP-02","sales_ops","CRM completeness","Open leads with contact, source, owner, stage and next action / open leads x 100.","opportunities.contact_email opportunities.source opportunities.owner_id opportunities.next_action","week")
 K("SOP-03","sales_ops","Duplicate lead rate","Leads marked duplicate / new leads x 100.","opportunities.duplicate_of opportunities.created_at","month","pct","down")
 K("SOP-04","sales_ops","Follow-up queue accuracy","Due follow-ups with an owner and date / follow-ups due x 100.","opportunities.follow_up_on opportunities.owner_id","week")
-K("SOP-05","sales_ops","Sales reporting timeliness","Sales Operations weekly summary on time / weeks x 100.","department_summaries.is_late","week")
+K("SOP-05","sales_ops","Sales reporting timeliness","Sales Operations weekly summary on time / weeks x 100.","department_summaries.is_late","week", note="Off the scorecards since 28 Dec 2026: Sales Operations writes no weekly summary (user decision).")
 # Account Manager (4.6) + v1 additions
 K("AM-01","account_manager","Call logging compliance","Calls with notes submitted by end of the call day / calls held x 100.","calls.held_at calls.notes_submitted_at","week")
 K("AM-02","account_manager","C1 discovery completeness","Completed C1 calls with every required form field / C1 calls held x 100.","calls.kind calls.notes_complete","week")
@@ -1953,8 +2093,8 @@ K("AM-05","account_manager","Proposal follow-up discipline","Open proposals with
 K("AM-06","account_manager","Onboarding completeness","Onboarding items done or not applicable (with reason) / required items x 100.","onboarding_items.status onboarding_items.na_reason","cycle")
 K("AM-07","account_manager","Client query response SLA","Client issues responded by due_at / due x 100.","client_issues.responded_at client_issues.due_at","month")
 K("AM-08","account_manager","Client review completion","Account reviews held by next_review_on / reviews due x 100.","brands.next_review_on calls.kind calls.held_at","month")
-K("AM-09","account_manager","Invoices sent on time","Monthly invoices sent by the 5th / invoices due x 100.","invoices.period_month invoices.sent_on invoices.kind","month")
-K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of payment / SOWs due x 100.","sows.signed_on opportunities.won_at","month")
+K("AM-09","account_manager","Invoices sent on time","Monthly invoices sent by the 5th / invoices due x 100.","invoices.period_month invoices.sent_on invoices.kind","month", note="Only in the panel: the Account Manager sends the monthly invoices, by the 5th.")
+K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of payment / SOWs due x 100.","sows.signed_on opportunities.won_at","month", note="Only in the panel: the Account Manager gets the SOW signed after payment.")
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
@@ -1969,7 +2109,7 @@ K("TL-03","team_lead","First-pass quality","First-round reviews approved / first
 K("TL-04","team_lead","Department update completeness","Team daily updates on time / updates due (working days of people with daily_update_required) x 100.","daily_updates.work_date daily_updates.is_late people.daily_update_required people.working_days holidays.day","week")
 K("TL-05","team_lead","Blocker ownership","Open blockers with owner, impact, next action and review date / open blockers x 100.","blockers.owner_id blockers.impact blockers.next_action blockers.review_on","day")
 K("TL-06","team_lead","Review turnaround","Submissions reviewed within the review SLA (settings, 1 working day) / submissions due x 100.","reviews.submitted_at reviews.decided_at","week")
-K("TL-07","team_lead","Client and stakeholder feedback","Feedback threads and client issues for the department, open and closed (trend; not scored).","threads.type threads.department_id client_issues.department_id","month","count")
+K("TL-07","team_lead","Client / stakeholder feedback","Feedback threads and client issues for the department, open and closed (trend; not scored).","threads.type threads.department_id client_issues.department_id","month","count")
 # Social (4.9)
 K("SOC-01","team_lead","Content calendar adherence","Approved items published on the planned date / approved items due x 100.","content_items.planned_publish_at content_items.published_at content_items.status","week","pct","up","social_media")
 K("SOC-02","team_lead","Content delivery","Items approved by their deadline (planned_publish_at minus 1 day) / items due x 100.","content_items.status content_items.planned_publish_at","week","pct","up","social_media")
@@ -1979,18 +2119,18 @@ K("SOC-05","team_lead","Account reporting","Social client reports sent on time /
 K("SOC-06","team_lead","Publishing accuracy","Published items without a wrong copy, asset, tag or time / published x 100.","content_items.publish_correct content_items.published_at","month","pct","up","social_media")
 # Performance ads (4.10)
 K("ADS-01","team_lead","Campaign launch adherence","Campaigns launched by planned_launch_on / campaigns scheduled x 100.","ad_campaigns.planned_launch_on ad_campaigns.launched_on","week","pct","up","performance_ads")
-K("ADS-02","team_lead","Budget pacing","Month-to-date spend / (monthly_budget x days elapsed / days in month). Shown with reason when outside 80-110%.","ad_metrics_daily.spend ad_accounts.monthly_budget","week","ratio","up","performance_ads")
-K("ADS-03","team_lead","CPL","Spend / qualified leads (platform leads when the client CRM is not connected; marked as such).","ad_metrics_daily.spend ad_metrics_daily.qualified_leads ad_metrics_daily.leads","week","inr","down","performance_ads")
-K("ADS-04","team_lead","CPA","Spend / purchases or defined results.","ad_metrics_daily.spend ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads")
+K("ADS-02","team_lead","Budget pacing","Month-to-date spend / (monthly_budget x days elapsed / days in month). Beside it the last whole day against the approved daily caps. Shown with reason when outside 80-110%.","ad_metrics_daily.spend ad_accounts.monthly_budget ad_accounts.daily_cap","week","ratio","up","performance_ads")
+K("ADS-03","team_lead","CPL / CPR","Spend / qualified leads for accounts that want leads (platform leads when the client CRM is not connected; marked as such); spend / purchases or defined results for the others. Each platform and kind of result apart, never added.","ad_metrics_daily.spend ad_metrics_daily.qualified_leads ad_metrics_daily.leads ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads")
+K("ADS-04","team_lead","CPA","Spend / purchases or defined results.","ad_metrics_daily.spend ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads", note="Off the scorecards since 28 Dec 2026: it is one half of CPL / CPR (ADS-03), as in the prototype.")
 K("ADS-05","team_lead","ROAS","Sum of attributed revenue / sum of spend, for sales-objective accounts with reliable revenue.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.objective","month","ratio","up","performance_ads")
 K("ADS-06","team_lead","Tracking health","Priority campaigns whose latest check has pixel, CAPI and events ok / priority campaigns checked x 100.","tracking_checks.pixel_ok tracking_checks.capi_ok tracking_checks.events_ok ad_campaigns.priority","week","pct","up","performance_ads")
-K("ADS-07","team_lead","Optimisation evidence","Change-log entries with reason and result per active account per week.","ad_change_log.reason ad_change_log.result ad_change_log.at","week","count","up","performance_ads")
+K("ADS-07","team_lead","Optimization evidence","Change-log entries with reason and result per active account per week.","ad_change_log.reason ad_change_log.result ad_change_log.at","week","count","up","performance_ads")
 # SEO (4.11)
 K("SEO-01","team_lead","Technical issue closure","Priority issues agreed for the month and fixed / agreed x 100.","seo_issues.priority seo_issues.agreed_for_month seo_issues.status seo_issues.fixed_on","month","pct","up","seo")
 K("SEO-02","team_lead","Organic clicks / sessions","Organic clicks and sessions vs baseline (same month last year where available, else trailing 3 months).","seo_metrics_daily.clicks seo_metrics_daily.organic_sessions","month","ratio","up","seo")
 K("SEO-03","team_lead","Organic conversions","Organic key events in the period.","seo_metrics_daily.organic_conversions","month","count","up","seo")
 K("SEO-04","team_lead","Keyword visibility","Tracked keywords at or above target_position / tracked keywords x 100.","seo_keywords.current_position seo_keywords.target_position","month","pct","up","seo")
-K("SEO-05","team_lead","SEO content delivery","SEO department content tasks closed by due_at / due x 100.","tasks.department_id tasks.due_at tasks.closed_at","week","pct","up","seo")
+K("SEO-05","team_lead","Content delivery","SEO department content tasks closed by due_at / due x 100.","tasks.department_id tasks.due_at tasks.closed_at","week","pct","up","seo")
 K("SEO-06","team_lead","SEO reporting","SEO client reports sent on time with summary / due x 100.","client_reports.service_code client_reports.sent_at client_reports.summary","month","pct","up","seo")
 # Influencer (4.12)
 K("INF-01","team_lead","Creator shortlist acceptance","Creators accepted by the client / creators submitted x 100.","campaign_creators.status","cycle","pct","up","influencer")
@@ -2000,33 +2140,186 @@ K("INF-04","team_lead","Content compliance","Live content with disclosure and ap
 K("INF-05","team_lead","Campaign outcome","Reach, engagements, clicks and leads vs the campaign objective.","campaign_creators.reach campaign_creators.engagements campaign_creators.clicks campaign_creators.leads influencer_campaigns.objective","cycle","count","up","influencer")
 K("INF-06","team_lead","Rights and usage completeness","Assets with usage_rights_until and rights_doc_url / assets needing rights x 100.","campaign_creators.usage_rights_until campaign_creators.rights_doc_url","cycle","pct","up","influencer")
 # Studio (4.13)
-K("STU-01","team_lead","Shoot schedule adherence","Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.","studio_items.type studio_items.shoot_date studio_items.stage","week","pct","up","studio")
+K("STU-07","team_lead","Package delivery this month","Studio deliverables delivered this month / deliverables committed for the month in the SOWs x 100. More than was agreed on one line never makes up for another.","monthly_deliverables.month monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty sow_items.service_id services.unit_id","month","pct","up","studio")
 K("STU-02","team_lead","Production brief readiness","Shoots with brief_ready_at before shoot_date / shoots due x 100.","studio_items.brief_ready_at studio_items.shoot_date","cycle","pct","up","studio")
 K("STU-03","team_lead","Asset delivery turnaround","Median days from shoot_date to delivered_on.","studio_items.shoot_date studio_items.delivered_on","cycle","days","down","studio")
-K("STU-04","team_lead","First-pass asset approval","First-round studio reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","studio")
+K("STU-08","team_lead","Creative replacement turnaround","Tired ads paused or replaced within the agreed days (settings, 5 working days) / tired ads whose days are over x 100.","ad_creatives.fatigued ad_creatives.status alerts.first_seen_at alerts.resolved_at","week","pct","up","studio")
 K("STU-05","team_lead","Re-shoot / rework rate","Items with rework from internal error / items delivered x 100.","studio_items.rework studio_items.delivered_on","month","pct","down","studio")
 K("STU-06","team_lead","File handover completeness","Delivered items with handover_ok and asset_url / delivered x 100.","studio_items.handover_ok studio_items.asset_url","cycle","pct","up","studio")
+K("STU-01","team_lead","Shoot schedule adherence","Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.","studio_items.type studio_items.shoot_date studio_items.stage","week","pct","up","studio", note="Only in the panel: shows shoots that slip before the delivery does.")
+K("STU-04","team_lead","First-pass asset approval","First-round studio reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","studio", note="Only in the panel: first internal review of Studio work; TL-03 counts all reviews of the department.")
 # AI (4.14)
 K("AI-01","team_lead","Milestone acceptance","AI milestones accepted / due x 100.","milestones.status milestones.due_on projects.department_id","week","pct","up","ai")
-K("AI-02","team_lead","Feature acceptance rate","AI department tasks approved first time / submitted for review x 100.","tasks.first_pass tasks.department_id","cycle","pct","up","ai")
+K("AI-07","team_lead","Proposal approval time","Longest wait, in days, of the department's proposals that wait for internal approval, and how many wait.","projects.waiting_since projects.status projects.department_id","week","days","down","ai")
 K("AI-03","team_lead","Evaluation quality","Latest evaluation value vs target per metric.","evaluations.metric evaluations.value evaluations.target","month","ratio","up","ai")
 K("AI-04","team_lead","Critical defect trend","Open critical and high defects by age.","defects.severity defects.status defects.reported_on","week","count","down","ai")
 K("AI-05","team_lead","Deployment reliability","Releases without rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","ai")
 K("AI-06","team_lead","Documentation completeness","Projects with docs_complete at milestone / projects due x 100.","projects.docs_complete","cycle","pct","up","ai")
+K("AI-02","team_lead","Feature acceptance rate","AI department tasks approved first time / submitted for review x 100.","tasks.first_pass tasks.department_id","cycle","pct","up","ai", note="Only in the panel: AI work that needs no second round, from the same reviews.")
 # Tech (4.15)
 K("TEC-01","team_lead","Sprint / milestone completion","Accepted planned work items / planned items due x 100.","milestones.status tasks.status tasks.department_id","cycle","pct","up","tech")
 K("TEC-02","team_lead","Defect resolution SLA","Priority defects resolved by due_on / due x 100.","defects.due_on defects.resolved_on defects.severity","week","pct","up","tech")
 K("TEC-03","team_lead","Release success","Releases without rollback or critical incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","tech")
-K("TEC-04","team_lead","Production incidents","Incidents by severity with median time to restore.","incidents.severity incidents.started_at incidents.restored_at","month","count","down","tech")
+K("TEC-07","team_lead","SaaS accounts live","Client brands with a running contract line for the SaaS product (Kiganto CRM).","contract_services.service_id contract_services.start_on contract_services.end_on contracts.status contracts.brand_id","month","count","up","tech")
 K("TEC-05","team_lead","Change failure rate","Releases causing rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","down","tech")
 K("TEC-06","team_lead","Technical documentation","Projects with docs_complete / projects requiring docs x 100.","projects.docs_complete","cycle","pct","up","tech")
-# Every employee (4.16) + remark responsiveness
+K("TEC-04","team_lead","Production incidents","Incidents by severity with median time to restore.","incidents.severity incidents.started_at incidents.restored_at","month","count","down","tech", note="Only in the panel: incidents in production and the time to restore, which no other KPI counts.")
+# Every employee (4.16) + what they need for their own work
 K("EMP-01","employee","Assigned work closure","Own tasks approved or closed by due_at / own tasks due x 100, effort-weighted.","tasks.assignee_id tasks.due_at tasks.closed_at tasks.approved_at tasks.effort","week")
 K("EMP-02","employee","Delivery timeliness","Own tasks submitted by due_at / due x 100.","tasks.submitted_at tasks.due_at","month")
 K("EMP-03","employee","Work quality","First-pass rate on own reviewed work, plus average reviewer score where given.","tasks.first_pass reviews.score","month")
 K("EMP-04","employee","Update completeness","Daily updates submitted by the cut-off / working days due x 100.","daily_updates.work_date daily_updates.is_late people.working_days holidays.day","week")
 K("EMP-05","employee","Ownership and handoff","Handoffs and closed tasks with notes, links and next action / due x 100.","handoffs.notes_complete tasks.deliverable_url","month")
-K("EMP-06","employee","Remark response","Remarks assigned to the person answered or done before due_at / remarks assigned x 100.","threads.assignee_id threads.due_at threads.status thread_messages.created_at","week")
+K("EMP-07","employee","Late work","Own tasks past due and not finished.","tasks.assignee_id tasks.due_at tasks.status tasks.approved_at tasks.closed_at","week","count","down",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-08","employee","Open issues and blockers","Open blockers on own work or to resolve, own open defects and own open client issues, each by kind.","blockers.status blockers.owner_id blockers.raised_by blockers.task_id defects.owner_id defects.status client_issues.owner_id client_issues.status","week","count","down",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-09","employee","Health of my projects","Running projects the person owns, is a member of or has open tasks in: green / all of them, by health.","projects.health projects.status projects.owner_id project_members.person_id tasks.project_id tasks.assignee_id","week","count",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-06","employee","Remark response","Remarks assigned to the person answered or done before due_at / remarks assigned x 100.","threads.assignee_id threads.due_at threads.status thread_messages.created_at","week", note="Only in the panel: remarks that wait for this person.")
+# Portal Admin
+K("ADM-01","portal_admin","Login mapping coverage","Active people whose company account is linked to exactly one record and role (they signed in) / active people x 100.","people.auth_user_id people.role people.employment_status","week")
+K("ADM-02","portal_admin","Pending access requests","Requests for access that wait for a decision. A sign-in of an unknown account is refused and not kept.","access_requests.status access_requests.created_at","day","count","down")
+K("ADM-03","portal_admin","Platform connections healthy","Ad and social accounts with a working connection / accounts in use x 100.","ad_accounts.connection_status ad_accounts.archived_at social_accounts.connection_status","day")
+K("ADM-04","portal_admin","Access review completion","Role assignments reviewed this quarter / active assignments x 100. The panel has no register of access reviews yet, so there is no number.","people.role","quarter")
+K("ADM-05","portal_admin","Leaver access removal","People whose exit was recorded by the end of their last day, when the panel closes their access / people who left x 100.","people.exit_on people.employment_status","month")
+
+# Where the evidence comes from, and how often it is looked at, in the prototype's words (the tile shows the first of two
+# cadences; the numbers are worked out every night). Budget pacing is "Hourly / weekly" there: the panel counts whole days.
+KPI_WORDS = {
+    "FND-01": ("Project and milestone records", "Weekly"),
+    "FND-02": ("Project and deliverable records", "Weekly / monthly"),
+    "FND-03": ("Account Manager updates and issue records", "Weekly"),
+    "FND-04": ("Sales and Account Management CRM", "Weekly"),
+    "FND-05": ("Review and approval records", "Monthly"),
+    "FND-06": ("Decision and action register", "Weekly"),
+    "FND-07": ("Department update register", "Daily / weekly"),
+    "BH-01": ("Project milestones", "Weekly"),
+    "BH-02": ("Department summaries", "Weekly"),
+    "BH-03": ("Dependency and blocker register", "Weekly"),
+    "BH-04": ("Escalation records", "Weekly"),
+    "BH-05": ("Account Manager and project data", "Weekly"),
+    "BH-06": ("Management action register", "Weekly"),
+    "DMH-01": ("Agency project and client records", "Weekly"),
+    "DMH-02": ("Social, Ads, SEO and Influencer milestones", "Weekly"),
+    "DMH-03": ("Campaign and dependency records", "Weekly"),
+    "DMH-04": ("Account and reporting register", "Monthly"),
+    "DMH-05": ("Approval records", "Monthly"),
+    "DMH-06": ("Client issue and escalation log", "Weekly"),
+    "DMH-07": ("Platform insights, SEO reports, client records", "Monthly"),
+    "OPS-01": ("Project records", "Weekly"),
+    "OPS-02": ("Task dependency and handoff records", "Weekly"),
+    "OPS-03": ("Blocker register", "Daily"),
+    "OPS-04": ("Task records", "Daily / weekly"),
+    "OPS-05": ("Department update records", "Weekly"),
+    "OPS-06": ("Improvement register", "Monthly"),
+    "HR-01": ("Employee master", "Monthly"),
+    "HR-02": ("Employee onboarding records", "Per joining / monthly"),
+    "HR-03": ("Leave register", "Monthly"),
+    "HR-04": ("Performance review module", "Quarterly"),
+    "HR-05": ("HR request register", "Monthly"),
+    "HR-06": ("Training and policy records", "Monthly"),
+    "SAL-01": ("Lead and opportunity records", "Weekly"),
+    "SAL-02": ("Lead activity timestamps", "Daily / weekly"),
+    "SAL-03": ("Call and opportunity stages", "Monthly"),
+    "SAL-04": ("Opportunity stage history", "Monthly"),
+    "SAL-05": ("Proposal and contract records", "Monthly / quarterly"),
+    "SAL-06": ("Approved commercial records", "Monthly"),
+    "SAL-07": ("Opportunity records", "Weekly"),
+    "SAL-08": ("Opportunity stage history", "Weekly"),
+    "SOP-01": ("Lead assignment history", "Weekly"),
+    "SOP-02": ("CRM records", "Weekly"),
+    "SOP-03": ("CRM duplicate checks", "Monthly"),
+    "SOP-04": ("Follow-up scheduler", "Daily / weekly"),
+    "SOP-05": ("Sales reporting register", "Weekly"),
+    "AM-01": ("Call log and meeting records", "Weekly"),
+    "AM-02": ("C1 call form", "Weekly"),
+    "AM-03": ("Opportunity stage history", "Monthly"),
+    "AM-04": ("Proposal workflow", "Weekly"),
+    "AM-05": ("Proposal records", "Weekly"),
+    "AM-06": ("Client onboarding checklist", "Per new client"),
+    "AM-07": ("Client communication log", "Monthly"),
+    "AM-08": ("Client review records", "Monthly / quarterly"),
+    "AM-09": ("Invoices", "Monthly"),
+    "AM-10": ("SOW and payment records", "Monthly"),
+    "TAL-01": ("Hiring request records", "Weekly"),
+    "TAL-02": ("Recruitment pipeline", "Per requisition"),
+    "TAL-03": ("Candidate stage history", "Monthly"),
+    "TAL-04": ("Interview calendar", "Weekly"),
+    "TAL-05": ("Offer records", "Monthly"),
+    "TAL-06": ("Joining and onboarding records", "Monthly"),
+    "TL-01": ("Department projects and milestones", "Weekly"),
+    "TL-02": ("Department task board", "Weekly"),
+    "TL-03": ("Review and approval records", "Monthly"),
+    "TL-04": ("Daily and weekly updates", "Daily / weekly"),
+    "TL-05": ("Blocker register", "Daily"),
+    "TL-06": ("Deliverable review records", "Weekly"),
+    "TL-07": ("Client and internal feedback", "Monthly"),
+    "SOC-01": ("Content calendar and publishing status", "Weekly"),
+    "SOC-02": ("Task and deliverable records", "Weekly"),
+    "SOC-03": ("Approval history", "Monthly"),
+    "SOC-04": ("Platform insights import", "Monthly"),
+    "SOC-05": ("Client report register", "Monthly"),
+    "SOC-06": ("Publishing QA checklist", "Monthly"),
+    "ADS-01": ("Campaign launch checklist", "Weekly"),
+    "ADS-02": ("Meta and Google Ads APIs", "Daily / weekly"),
+    "ADS-03": ("Meta and Google Ads APIs, CRM", "Daily / weekly"),
+    "ADS-04": ("Meta and Google Ads APIs", "Weekly"),
+    "ADS-05": ("Ad platforms and store revenue", "Daily / monthly"),
+    "ADS-06": ("Tracking QA checklist", "Weekly"),
+    "ADS-07": ("Campaign change log", "Weekly"),
+    "SEO-01": ("SEO audit and issue tracker", "Monthly"),
+    "SEO-02": ("Search Console / Analytics", "Monthly"),
+    "SEO-03": ("Analytics and CRM", "Monthly"),
+    "SEO-04": ("Rank tracking report", "Monthly"),
+    "SEO-05": ("Content task board", "Weekly"),
+    "SEO-06": ("SEO report register", "Monthly"),
+    "INF-01": ("Creator pipeline", "Per campaign"),
+    "INF-02": ("Outreach log", "Weekly"),
+    "INF-03": ("Campaign deliverable tracker", "Per campaign"),
+    "INF-04": ("Content approval checklist", "Per campaign"),
+    "INF-05": ("Platform and campaign reports", "Per campaign"),
+    "INF-06": ("Creator agreements and asset records", "Per campaign"),
+    "STU-07": ("Studio package tracker", "Weekly"),
+    "STU-02": ("Production brief checklist", "Per shoot"),
+    "STU-03": ("Shoot and deliverable timestamps", "Per shoot"),
+    "STU-08": ("Ads creative flags and studio tasks", "Weekly"),
+    "STU-05": ("QA and issue records", "Monthly"),
+    "STU-06": ("File checklist and Drive links", "Per project"),
+    "STU-01": ("Shoot plan and stages", "Weekly"),
+    "STU-04": ("Approval history", "Monthly"),
+    "AI-01": ("Milestone and acceptance records", "Weekly"),
+    "AI-07": ("AI & Tech project log", "Weekly"),
+    "AI-03": ("Evaluation runs and test datasets", "Per release / monthly"),
+    "AI-04": ("Bug tracker", "Weekly"),
+    "AI-05": ("Deployment and incident logs", "Monthly"),
+    "AI-06": ("Documentation checklist", "Per milestone"),
+    "AI-02": ("Task reviews", "Per sprint"),
+    "TEC-01": ("Sprint and project tracker", "Per sprint"),
+    "TEC-02": ("Issue tracker", "Weekly"),
+    "TEC-03": ("Deployment records", "Monthly"),
+    "TEC-07": ("CRM subscription records", "Monthly"),
+    "TEC-05": ("Deployment log", "Monthly"),
+    "TEC-06": ("Repository documentation checklist", "Per release"),
+    "TEC-04": ("Incident log", "Monthly"),
+    "EMP-01": ("Task records", "Weekly / monthly"),
+    "EMP-02": ("Task and deliverable timestamps", "Monthly"),
+    "EMP-03": ("Review records", "Monthly"),
+    "EMP-04": ("Daily updates and task notes", "Weekly"),
+    "EMP-05": ("Task handoff checklist", "Monthly"),
+    "EMP-07": ("Task records", "Daily / weekly"),
+    "EMP-08": ("Blockers, defects and client issues", "Daily / weekly"),
+    "EMP-09": ("Project records", "Daily / weekly"),
+    "EMP-06": ("Remarks", "Weekly"),
+    "ADM-01": ("Identity provider and employee master", "Weekly"),
+    "ADM-02": ("Access requests in the panel", "Daily"),
+    "ADM-03": ("Connections of ad and social accounts", "Daily"),
+    "ADM-04": ("No register yet", "Quarterly"),
+    "ADM-05": ("Exit records", "Monthly"),
+}
+# On no scorecard any more. The definition and its old numbers stay (nothing is deleted).
+KPI_RETIRED = ("SOP-05", "ADS-04")
+for _n, _k in enumerate(KPIS, 1):
+    _k["evidence"], _k["cadence_text"] = KPI_WORDS[_k["code"]]
+    _k["sort"], _k["retired"] = _n * 10, _k["code"] in KPI_RETIRED
+KPIS_LIVE = [k for k in KPIS if not k["retired"]]
 
 # --------------------------------------------------------------------------------------
 # Alert rules. inputs are checked against the schema.
@@ -2043,7 +2336,7 @@ A("task_review_waiting","Work","Review waiting","Submitted and not reviewed with
 A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 12:30)","Team Lead next morning 09:30.","low","12:30 reminder, 18:30 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day")  # cut-off and reminder: settings.daily_update_cutoff and daily_update_reminder (P1-T15 round 2, one source)
 A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at")  # due: settings.weekly_summary_due (P1-T15 round 2, one source)
 A("blocker_unowned","Work","Blocker without owner or review date","Open blocker missing owner, next action or review date for 24 hours.","Team Lead","Operations Head","medium","Hourly","Fields filled or blocker resolved.","blockers.owner_id blockers.next_action blockers.review_on blockers.status",{"hours":24})
-A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
+A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead; for Sales and Sales Operations the Head of Sales","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
 A("remark_overdue","Collaboration","Remark not answered","Thread with an assignee past due_at with status open or reopened.","Assignee","Their manager after 24 hours; the raiser sees it as overdue.","medium; high for escalation type","Every 15 min","Assignee replies, marks done, or the raiser resolves.","threads.due_at threads.status threads.assignee_id",{"manager_after_hours":24})
 A("decision_overdue","Management","Decision overdue","Open decision past required_by, or a deferred one past its new day.","Decider","Founder (if the decider is the Business Head).","high","Daily 09:00","Decided, deferred with a new date, or cancelled.","decisions.required_by decisions.status decisions.decider_id")
 A("call_unclaimed","Sales","Call with no owner","C1, C2 or growth-plan call within 24 hours with no owner.","Head of Sales","Business Head after 4 hours.","high","Hourly","Someone claims it.","calls.scheduled_at calls.owner_id calls.kind",{"hours":24})
@@ -2058,6 +2351,7 @@ A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more 
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
 A("renewal_due","Billing","Renewal due","Contract renewal within 30 days and no account review held in the last 60 days.","Account Manager","Head of Sales","medium","Daily 09:00","Review held or contract renewed.","contracts.renewal_on calls.kind calls.held_at",{"days":30})
+A("client_issue_raised","Clients","New client issue","A client issue is written down, or opened again, and nobody has answered it.","Issue owner, Business Head and Founder","None: when the answer is late, client_issue_sla takes its place.","medium","At once; every 15 min","The client is answered, the issue is cancelled, or the answer is late.","client_issues.status client_issues.severity client_issues.due_at client_issues.responded_at")
 A("client_issue_sla","Clients","Client issue past SLA","Client issue not responded by due_at.","Issue owner","Account Manager, then Digital Marketing Head or Operations Head.","high","Every 15 min","Responded.","client_issues.due_at client_issues.responded_at")
 A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_since")
 A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at 85% (medium) or 100% (high) of daily_cap.","Ads owner","Digital Marketing Head at 100%.","medium; high at 100%","Hourly","Next day, or cap raised.","ad_spend_intraday.spend_today ad_accounts.daily_cap",{"warn_pct":85,"over_pct":100})
@@ -2066,7 +2360,7 @@ A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
 A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
 A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
-A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
+A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
 A("posts_behind_plan","Social media","Posts behind plan","Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.","Social owner","Social Team Lead after 1 day; Digital Marketing Head after 3.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at content_items.published_at social_accounts.posts_per_month_target",{"gap":2})
 A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
@@ -2080,8 +2374,8 @@ A("setup_incomplete","People","Get-started steps not done","Required get-started
 A("setup_request_pending","People","Setup approval waiting","A setup request from the New joiner panel pending more than 1 working day.","Approver","Business Head","medium","Hourly","Approved or declined.","setup_requests.status setup_requests.created_at setup_requests.approver_id",{"working_days":1})
 A("joiner_setup_stale","People","Joiner sheet still a draft","A joiner sheet is still a draft 2 working days before its joining date.","HR","Business Head","medium","Daily 10:00","Created or cancelled.","joiner_setups.status joiner_setups.joining_on",{"working_days":2})
 A("work_sheet_not_made","People","Google Sheet not made yet","The person was asked to make their Google Sheet and has not, 1 working day after first sign-in.","The person","HR","low","Daily 10:00","Sheet made, or HR sets it to none.","work_sheets.status work_sheets.setup_by people.first_sign_in_at",{"working_days":1})
-A("work_sheet_sync_failed","People","Google Sheet cannot be read","Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).","Portal Admin","HR","medium","Every 15 min","Next good read.","work_sheets.status work_sheets.last_sync_error work_sheets.last_synced_at",{"runs":3})
-A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","At the last read, rows failed checks: a required cell is empty or a value has the wrong type.","The person","Their manager after 1 working day","low","Every 15 min","All rows pass.","work_sheets.rows_invalid work_sheet_rows.status work_sheet_rows.errors",{"working_days":1})
+A("work_sheet_sync_failed","People","Google Sheet cannot be read","A connected Google Sheet failed 3 times in a row (unshared, deleted, the key withdrawn), or one of its tabs stopped (heading gone, the person left or has another role).","Portal Admin","Business Head","medium","Every 15 min, and at once when it happens","Next good read, or the sheet is taken off.","sheet_files.status sheet_files.fails sheet_files.error sheet_tabs.status sheet_tabs.stopped_for",{"runs":3})
+A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","Rows of a connected Google Sheet are refused or wait for more than 15 minutes: a value is wrong, or what they refer to is not there.","The person the sheet acts for","Their manager after 1 working day","low","Every 15 min","All rows are saved.","sheet_rows.status sheet_rows.since sheet_rows.message sheet_tabs.person_id",{"working_days":1})
 A("capacity_overload","People","Person overloaded","Open effort points above 120% of capacity for 2 weeks.","Team Lead","Operations Head; feeds hiring requests.","low","Monday 09:00","Back under 120%.","tasks.effort tasks.status people.capacity_points_per_week",{"pct":120})
 
 # --------------------------------------------------------------------------------------
@@ -2093,6 +2387,8 @@ NOTIFS = [
     ("remark_escalation",   "critical",1, "now",       1, 0, "An escalation was raised to you or your report"),
     ("remark_reply",        "normal",  1, "digest",    0, 1, "Someone replied on a thread you are in"),
     ("remark_mention",      "high",    1, "if_unread", 0, 0, "You were @mentioned"),
+    ("chat_message",        "normal",  1, "none",      0, 1, "Someone wrote to you, or in a group you are in"),
+    ("chat_mention",        "high",    1, "none",      0, 0, "You were @mentioned in a chat"),
     ("remark_done_check",   "high",    1, "if_unread", 0, 0, "The owner marked your remark done; please check"),
     ("remark_resolved",     "low",     0, "none",      0, 1, "Your remark was resolved"),
     ("remark_reopened",     "high",    1, "if_unread", 0, 0, "A remark you own was reopened"),
@@ -2295,13 +2591,13 @@ def write_sheets_and_kpis():
                 L.append(f"| [`{t['name']}`](05-data-model.generated.md#{t['name'].replace('_','-')}) | {esc(t['when'])} | {esc(cs)} |\n")
         else:
             L.append("This account does not type data into sheets; it reads dashboards, decides and raises remarks.\n")
-        ks = [k for k in KPIS if k["role"] == app]
+        ks = [k for k in KPIS_LIVE if k["role"] == app]
         if ks:
             L.append("\n### KPIs measured for this account\n\n| Code | KPI | Formula | Reads (who fills it) | Review |\n|---|---|---|---|---|\n")
             for k in ks:
                 reads = "; ".join(f"`{i}` ({', '.join(filler_name(b) for b in colmap[i][1]['by'])})" for i in k["inputs"])
                 dept = f" ({k['department']})" if k["department"] else ""
-                L.append(f"| {k['code']} | {esc(k['name'])}{dept} | {esc(k['formula'])} | {esc(reads)} | {k['cadence']} |\n")
+                L.append(f"| {k['code']} | {esc(k['name'])}{dept} | {esc(k['formula'])} | {esc(reads)} | {k['cadence_text']} |\n")
     L.append("\n## What the system and integrations fill\n\n| Source | Tables and columns |\n|---|---|\n")
     for src in list(SYSTEM_FILLERS) + list(INTEGRATIONS):
         items = []
@@ -2310,8 +2606,9 @@ def write_sheets_and_kpis():
             if cols: items.append(f"`{t['name']}`: {', '.join(cols)}")
         if items: L.append(f"| {filler_name(src)} | {esc('; '.join(items))} |\n")
     L.append("\n## KPI input check\n\nEvery KPI input above was checked by `spec/spec.py` against the schema when this file was generated: ")
-    L.append(f"{len(KPIS)} KPIs, {sum(len(k['inputs']) for k in KPIS)} inputs, 0 unknown columns. ")
+    L.append(f"{len(KPIS_LIVE)} KPIs, {sum(len(k['inputs']) for k in KPIS_LIVE)} inputs, 0 unknown columns. ")
     L.append(f"Every column has at least one named filler, so no KPI depends on a column nobody fills.\n")
+    L.append("\n**Kept beside the prototype's KPIs, and why**\n\n" + "".join(f"- {k['code']} {k['name']}: {k['note']}\n" for k in KPIS if k["note"]))
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
@@ -2349,8 +2646,8 @@ def write_alerts_doc():
 # (docs/04 §1), so it loads only the reference sheets below. brands: only the Founder, the Business Head
 # and the Head of Sales insert brands (brands_insert), so the AM, DMH, Operations Head and Team Lead may
 # upload brands.csv but every row is refused; brand_members (can_edit_brand_members): the AM writes
-# members of its own brands, the Operations Head and the DMH people of units they head (or their home
-# unit, never management) on brands with a live line of that unit, the Team Lead people of its home or
+# members of its own brands, the Operations Head people of every unit that works for clients (28 Dec 2026),
+# the DMH people of units they head (or their home unit, never management) on brands with a live line of that unit, the Team Lead people of its home or
 # led department on brands with a live line of it; never via grants or delegations, never themselves
 # (P1-T24 round 2). Sheets with no loader are
 # entered in the panel by the roles in "Filled by" until a go-live load is decided (P1-T07 report).
@@ -2365,7 +2662,7 @@ IMPORT_LOADERS = {
     # sows and sow_items: only the two, who approve a SOW (Q-15), because a loaded one counts without another approval.
     "brands": ["sales_head"],
     "brand_members": ["sales_head", ("am", "own brands"), ("dmh", "units it heads, once contracts exist"),
-                      ("ops", "units it heads, once contracts exist"), ("tl", "own or led department, once contracts exist")],
+                      ("ops", "the four units that work for clients, once contracts exist"), ("tl", "own or led department, once contracts exist")],
 }
 
 def loader_name(b):
@@ -2374,6 +2671,333 @@ def loader_name(b):
     if not note:
         return name
     return name[:-1] + f"; {note})" if name.endswith(")") else f"{name} ({note})"
+
+# Google Sheets, live (Q-49): what a tab may have beside the columns of its import template, so that the daily work can be
+# done in the sheet. Every one is optional, and every one is a column of the table (or shown: filled by the panel).
+SHEET_EXTRAS = {
+    "opportunities": "stage next_action next_action_due_on follow_up_on lost_reason",
+    "calls": "status held_at decisions next_action next_follow_up_at",
+    "proposals": "status sent_at",
+    "projects": "status health health_reason",
+    "milestones": "status",
+    "tasks": "status deliverable_url blocked_reason blocked_needed_from cancelled_reason",
+    "seo_keywords": "current_position",
+    "studio_items": "stage delivered_on asset_url",
+    "requisitions": "status",
+    "client_issues": "status responded_at resolved_at",
+    "content_items": "status asset_url published_at published_url",
+}
+SHEET_SHOWN = {"opportunities": "code", "projects": "code", "tasks": "key"}
+# Kinds that only a sheet has. Never daily_updates (user decision, 28 Dec 2026): whoever can edit a sheet could write an
+# update in the name of somebody else, so everybody writes theirs in the panel.
+SHEET_ONLY = {
+    "blockers": "task_key project_code brand_slug impact needed_from_work_email required_by severity owner_work_email next_action review_on status",
+}
+# Imported as files, never read live (review of 28 Dec 2026): whoever can edit the sheet would hand out the rights of the
+# person it acts for. They are set in the panel.
+SHEET_NEVER = {"delegations", "allowed_email_domains"}
+SHEET_PRIVATE = {"people_private": "hr", "people_costs": "founder business_head hr finance"}
+# Everybody who can open a Google file reads every tab of it. So the workbooks are split by who may read the kinds in the panel
+# (docs/04 sections 3 and 6), and by who may change them: whoever edits a tab writes with the rights of the person it acts for.
+SHEET_BOOKS = {
+    "setup": ("Set up once", "the Founder and the Business Head", "business_units departments holidays sectors studio_categories people services brands brand_contacts brand_members brand_links ad_accounts kpi_targets qc_templates task_templates creators requisitions"),
+    "sales": ("Deals that are not won yet", "the Founder, the Business Head, the Head of Sales and Sales Operations", "opportunities calls growth_plans"),
+    "money": ("Contracts and money", "the Founder, the Business Head, the Head of Sales and Finance", "contracts contract_services sows sow_items proposals invoices payments projects"),
+    "daily": ("The work of the team", "the people who do the work", "projects milestones social_accounts seo_sites seo_keywords competitors tasks client_issues blockers content_items studio_items"),
+    "private": ("Private data of people", "HR", "people_private people_costs"),
+}
+SHEET_BOOK_NOTES = {
+    "setup": ["HR fills in people, or Talent the requisitions, or the influencer team the creators? Make a second copy, keep only that tab in it, and share that copy with them."],
+    "sales": ["A sales executive or an Account Manager may read only their own deals. Do not add them here; they use the panel, or a copy with their own deals."],
+    "money": ["An Account Manager may read only the money of their own clients. Do not add them here; they use the panel.",
+              "The tab projects is the same as in the file of the team, and has what a project is worth. Fill it in only for projects that have a price.",
+              "A project is known by its client and its name, so it is not made twice."],
+    "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks.",
+              "So make one copy for each branch or team, with its own work in it, and connect every copy.",
+              "In the panel, let each copy act for the Team Lead of that team: the sheet can then do no more than they can, and its list of clients names only theirs.",
+              "Everybody who can open the file sees that list, also colleagues who see fewer clients in the panel.",
+              "Never connect a copy beside the sheet it was made from: the panel does not start it. Take the first one off, or empty the copied rows and the last two columns.",
+              "There is no money in this file, and none belongs in it: no fees, no prices, no invoices."],
+    "private": ["If Finance fills in the costs, make a second copy with the tab people_costs only, and share that with Finance."],
+}
+# Kinds that not everybody who works on a client may read: the roles that read all of it. A column that is kept apart makes
+# its kind one of money.
+SHEET_READERS = {
+    **{k: "founder business_head sales_head finance" for k in ("contracts", "contract_services", "proposals", "invoices", "payments")},
+    **{k: "founder business_head sales_head sales_ops" for k in ("opportunities", "calls", "growth_plans")},
+    "brand_contacts": "founder business_head sales_head", "creators": "founder business_head sales_head digital_marketing_head",
+    "requisitions": "founder business_head hr talent", "kpi_targets": "founder business_head hr",
+    **{k: "founder business_head sales_head sales_ops finance" for k in ("brands", "brand_members", "brand_links")},
+    "ad_accounts": "founder business_head digital_marketing_head", "task_templates": "founder business_head",
+}
+SHEET_APART = {"projects": "value_inr"}
+
+def sheet_book(kinds, book):
+    """The kinds of a workbook with the headings they have in it: the daily one has nothing that is kept apart."""
+    by = {k["kind"]: k for k in kinds}
+    out = sorted((by[n] for n in SHEET_BOOKS[book][2].split()), key=lambda k: k["position"])
+    if book == "daily":
+        out = [{**k, "columns": [h for h in k["columns"] if h not in k["apart"]]} for k in out]
+        for k in out:
+            assert not k["readers"] and not k["private_to"], k["kind"]
+            for h in k["columns"] + k["extras"] + k["shown"]:
+                c = sheet_column(k["kind"], h)
+                assert c["type"] != "money" and not c["pii"], ("in the daily workbook", k["kind"], h)
+    return out
+
+def sheet_kinds(order):
+    tmap = {t["name"]: t for t in TABLES}
+    out = []
+    names = [n for n in order + [t["name"] for t in TABLES if csv_header(t) and t["name"] not in order] + list(SHEET_ONLY) if n not in SHEET_NEVER]
+    for i, n in enumerate(names, 1):
+        cols = {c["name"] for c in tmap[n]["columns"]}
+        for x in (SHEET_EXTRAS.get(n, "") + " " + SHEET_SHOWN.get(n, "")).split():
+            assert x in cols, (n, x)
+        out.append({"kind": n, "position": i, "columns": SHEET_ONLY[n].split() if n in SHEET_ONLY else csv_header(tmap[n]),
+                    "extras": SHEET_EXTRAS.get(n, "").split(), "shown": SHEET_SHOWN.get(n, "").split(),
+                    "private_to": SHEET_PRIVATE.get(n, "").split(), "book": next(b for b in reversed(SHEET_BOOKS) if n in SHEET_BOOKS[b][2].split()),
+                    "readers": SHEET_READERS.get(n, "").split(), "apart": SHEET_APART.get(n, "").split()})
+    assert {n for b in SHEET_BOOKS.values() for n in b[2].split()} == set(names), "every kind stands in a workbook"
+    return out
+
+# ---- what to write in a sheet: sheet_words.py has the words; type, choices and what an empty cell means come from the columns
+def sheet_column(kind, heading):
+    """The column of the table behind a heading, and what it refers to."""
+    t = next(x for x in TABLES if x["name"] == kind)
+    for c in t["columns"]:
+        if c["name"] in (heading, heading.removesuffix("_inr")): return c
+        if c["fk"] and c["name"].endswith("_id"):
+            nk = next(x for x in TABLES if x["name"] == c["fk"])["nk"] or "id"
+            if heading == f"{c['name'][:-3]}_{nk}": return c
+    assert (kind, heading) == ("payments", "brand_slug"), (kind, heading)
+    return next(c for x in TABLES if x["name"] == "invoices" for c in x["columns"] if c["name"] == "brand_id")
+
+def sheet_choices(kind, heading):
+    c = sheet_column(kind, heading)
+    if c["sql"] in ENUMS: return ENUMS[c["sql"]]["values"]
+    if c["sql"] == "boolean": return ["true", "false"]
+    if (kind, heading) == ("kpi_targets", "scope_type"): return ["person", "department", "unit", "role", "company"]
+    if (kind, heading) == ("qc_templates", "applies_to"): return ["content_item", "ad_creative", "studio_item"]
+    if c["fk"] == "departments": return [d[1] for d in DEPARTMENTS]
+    if c["fk"] == "business_units": return [u[0] for u in UNITS]
+    return []
+
+def sheet_type(kind, heading):
+    sql = sheet_column(kind, heading)["sql"]
+    return "date" if sql == "date" else "time" if sql == "timestamptz" else "number" if sql in ("int", "bigint") or sql.startswith("numeric") else "choice" if sql in ENUMS or sql == "boolean" else "text"
+
+def sheet_help(kinds):
+    """{kind: {heading: {need, note, example, sentence}}}: need is needed, optional or panel."""
+    words, out = sheet_words.kinds(), {}
+    assert set(words) == {k["kind"] for k in kinds}, "sheet_words.py and the kinds differ"
+    for k in kinds:
+        have = words[k["kind"]]["columns"]
+        assert set(have) == set(k["columns"] + k["extras"]), (k["kind"], set(have) ^ set(k["columns"] + k["extras"]))
+        out[k["kind"]] = {}
+        for h in k["columns"] + k["extras"] + k["shown"]:
+            if h in k["shown"]:
+                out[k["kind"]][h] = {"need": "panel", "sentence": "Leave it empty: the panel writes the number here, and other sheets use it", "example": "", "how": "", "note": "Leave this empty: the panel writes the number here. Other sheets use it."}
+                continue
+            c = sheet_column(k["kind"], h); needed, sentence, example = have[h]
+            needed = needed or (h in k["columns"] and ("req" in c["flags"] or "pk" in c["flags"]) and c["default"] is None)
+            choices, typ, d = sheet_choices(k["kind"], h), sheet_type(k["kind"], h), c["default"]
+            says = sheet_words.VALUES.get(c["sql"], {})
+            L = [sentence + ".", "Needed." if needed else "You may leave it empty."]
+            if choices and not c["fk"]: L.append("One of: " + ", ".join(f"{v} ({says[v]})" if v in says else v for v in choices) + ".")
+            elif typ == "date": L.append("A date: year, month, day.")
+            elif typ == "time": L.append("Date and time in India: year-month-day hour:minute.")
+            elif h.endswith("_inr"): L.append("Rupees, digits only: no commas, no sign.")
+            elif c["sql"] == "int[]" or c["sql"].endswith("[]"): L.append("Several with ; between them.")
+            elif typ == "number": L.append("Digits only.")
+            if d is not None and not needed and h in k["columns"]:
+                plain = {"current_date": "today"}.get(d, str(d).strip("'").strip("{}").replace(",", ";"))
+                if c["name"] == h and plain not in ("", "false"): L.append(f"Empty means {plain}.")
+            how = " ".join(L[2:])
+            if example: L.append("Example: " + sheet_example(example))
+            out[k["kind"]][h] = {"need": "needed" if needed else "optional", "sentence": sentence, "example": example, "how": how, "note": "\n".join(L)}
+    return out
+
+SHEET_DAY = datetime.date(2026, 12, 28)  # the examples stand around this day
+def sheet_example(value):
+    m = re.fullmatch(r"@(-?\d+|month|week)( \d\d:\d\d)?", value)
+    if not m: return value
+    d = SHEET_DAY.replace(day=1) if m[1] == "month" else SHEET_DAY - datetime.timedelta(SHEET_DAY.weekday()) if m[1] == "week" else SHEET_DAY + datetime.timedelta(int(m[1]))
+    return d.isoformat() + (m[2] or "")
+
+GUIDE_WIDTHS = [6, 26, 62, 34, 44]
+def sheet_guide(kinds, helps, book):
+    """The first tab of a workbook, a page to read: what is what, how it works, and one example for each kind."""
+    words = sheet_words.kinds(); title, who, _ = SHEET_BOOKS[book]
+    R, merges, heights = [], [], {}
+    def add(cells, high=None):
+        """cells: (text, style) or (text, style, how many columns it is wide)."""
+        row, lines = [], 1
+        for text, style, *wide in cells:
+            wide = wide[0] if wide else 1; first = len(row)
+            room = sum(GUIDE_WIDTHS[first:first + wide]) * (1.0 if style.startswith(("head", "group", "cellbold")) else 1.12)
+            lines = max(lines, sum(max(1, -(-len(part) // max(1, int(room)))) for part in str(text).split("\n")))
+            row += [(text, style)] + [("", style)] * (wide - 1)
+            if wide > 1: merges.append((len(R) + 1, first + 1, first + wide))
+        R.append(row); heights[len(R)] = high or 13 * lines + 5
+    gap = lambda: add([("", "plain")], 9)
+    say = lambda text: add([(text, "wrap", 5)])
+    add([(f"{title}: how to use this file", "title", 5)], 32)
+    say(f"Share it with {who}, and with the address of the panel. With nobody else: whoever can open a Google file reads every tab in it.")
+    for x in SHEET_BOOK_NOTES[book]: say(x)
+    gap(); add([("How to start", "section", 5)], 22)
+    for n, x in enumerate(("Upload this file to Google Drive and open it. Choose File, Save as Google Sheets.",
+        "Choose Share and add the address that the panel shows under Admin, Google Sheets, as Editor. Then paste the link of the sheet there.",
+        "Fill in the tabs in the order of the table below. Point at a heading: a note says what to write, with an example.",
+        "The tab Headings explains all of them; the filter in its first row shows one tab.",
+        "One row is one thing. Do not change the first row. You may sort, colour, and add columns of your own at the right.",
+        "After a tab was taken over in the panel, its last column says for every row whether it was saved, and what is wrong if not."), 1):
+        add([(n, "number"), (x, "cell", 4)])
+    gap(); add([("Colours of the headings", "section", 5)], 22)
+    add([("Colour", "head", 2), ("What it means", "head", 3)])
+    for need, text in (("needed", "A row is saved only when this cell is filled"), ("optional", "You may leave it empty"), ("panel", "Leave it empty: the panel writes here")):
+        add([({"needed": "Needed", "optional": "May stay empty", "panel": "Filled by the panel"}[need], "cell" + need, 2), (text, "cell", 3)])
+    gap(); add([("The tabs", "section", 5)], 22)
+    say("The numbers are the order for the first time, also from file to file: a later tab names things from an earlier one. A row that comes too early waits, and is saved when the other one is there.")
+    add([("No.", "head"), ("Tab", "head"), ("What it is for", "head"), ("Changes", "head"), ("Who usually fills it in", "head")])
+    group = None
+    for g, k in in_guide_order(kinds):
+        if g != group: add([(g, "group", 5)]); group = g
+        by = {b for h in k["columns"] for b in sheet_column(k["kind"], h)["by"] if b in ROLE_CODES}
+        add([(k["position"], "number"), (k["kind"], "cellbold"), (words[k["kind"]]["purpose"], "cell"), (words[k["kind"]]["often"], "cell"), (", ".join(n for c, n in ROLE_NAME.items() if c in by) or "Business Head", "cell")])
+    gap(); add([("What has no tab here", "section", 5)], 22)
+    say("Daily updates: everybody writes their own in the panel. Who stands in for whom, and which email endings may sign in, are set in the panel too.")
+    say("Never write a password, a bank, card, PAN or Aadhaar number in any tab.")
+    say("The other files:")
+    add([("File", "head", 2), ("What is in it", "head"), ("Share it with", "head", 2)])
+    for b, t in SHEET_BOOKS.items():
+        if b != book: add([(f"Kiganto-{b}", "cellbold", 2), (t[0], "cell"), (t[1], "cell", 2)])
+    gap(); add([("Examples", "section", 5)], 22)
+    say("Everything here is made up, the people too. Each block is one row of its tab, written from top to bottom so that it can be read. The examples stand here and not in the tabs, because a row in a tab is taken for a real one.")
+    for _, k in in_guide_order(kinds):
+        gap(); add([(k["kind"], "group", 5)]); add([("Heading", "head", 2), ("One example", "head", 3)])
+        for h in k["columns"] + k["extras"]:
+            x = helps[k["kind"]][h]
+            if x["example"]: add([(h, "cell" + x["need"], 2), (sheet_example(x["example"]), "celltext", 3)])
+    return {"name": "Guide", "rows": R, "widths": GUIDE_WIDTHS, "formats": ["plain"] * 5, "merges": merges, "heights": heights, "page": True}
+
+SHEET_NEED = {"needed": "needed", "optional": "may stay empty", "panel": "filled by the panel"}
+def sheet_headings(kinds, helps):
+    """The second tab: every heading of every sheet, to read and to filter."""
+    rows = [[(x, "head") for x in ("Tab", "Heading", "What to write", "Needed?", "What you may write", "Example")]]
+    for k in kinds:
+        rows += [[(k["kind"], "cellbold"), (h, "cell" + x["need"])] + [(v, "cell") for v in (x["sentence"], SHEET_NEED[x["need"]], x["how"])] + [(sheet_example(x["example"]), "celltext")] for h, x in helps[k["kind"]].items() if h in k["columns"] + k["extras"] + k["shown"]]
+    return {"name": "Headings", "rows": rows, "widths": [20, 28, 60, 20, 60, 34], "formats": ["plain"] * 6, "freeze": True, "heights": {1: 20}, "filter": f"A1:F{len(rows)}"}
+
+def in_guide_order(kinds):
+    words = sheet_words.kinds()
+    return [(title, k) for g, title in sheet_words.GROUPS.items() for k in kinds if words[k["kind"]]["group"] == g]
+
+def write_headings_doc(kinds, helps):
+    words = sheet_words.kinds(); cell = lambda t: t.replace("|", "\\|")
+    L = ["<!-- Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand. -->\n\n# What every heading means\n\nOne table for each sheet, by the file it stands in and in the order of its Guide. ",
+         "The same words stand as notes on the headings themselves, and in the tab Headings of the workbook. How to fill a sheet: [Google Sheets](google-sheets.md). The examples are made up.\n\n",
+         "Daily updates have no sheet: everybody writes their own in the panel.\n"]
+    for book, (title, who, _) in SHEET_BOOKS.items():
+        L.append(f"\n## {title}: `Kiganto-{book}.xlsx`\n\nFor {who}, and nobody else.\n")
+        for _, k in in_guide_order(sheet_book(kinds, book)):
+            w = words[k["kind"]]
+            L.append(f"\n### {k['kind']}{' (with the price)' if book == 'money' and k['apart'] else ''}\n\n{w['purpose']}. Changes: {w['often']}.\n\n")
+            if book == "money" and k["apart"]:
+                L.append(f"As in the file of the team, and `{k['apart'][0]}`: {helps[k['kind']][k['apart'][0]]['sentence']}.\n"); continue
+            L.append("| Heading | What to write | Needed? | What you may write | Example |\n|---|---|---|---|---|\n")
+            for h in k["columns"] + k["extras"] + k["shown"]:
+                x = helps[k["kind"]][h]
+                L.append(f"| `{h}` | {cell(x['sentence'])} | {SHEET_NEED[x['need']]} | {cell(x['how'])} | {cell(sheet_example(x['example']))} |\n")
+    with open(os.path.join(ROOT, "docs/training/sheet-headings.generated.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_workbook(book, kinds, helps):
+    kinds = sheet_book(kinds, book)
+    tabs = [sheet_guide(kinds, helps, book), sheet_headings([k for _, k in in_guide_order(kinds)], helps)]
+    for k in kinds:
+        heads = k["columns"] + k["extras"] + k["shown"]; H = helps[k["kind"]]; lists = {}
+        for i, h in enumerate(heads, 1):
+            choices = [] if h in k["shown"] else sheet_choices(k["kind"], h)
+            if choices and len(",".join(choices)) <= 250: lists[i] = choices  # what Excel takes; the note has them all
+        kind_of = lambda h: "text" if h in k["shown"] else {"date": "date", "time": "time", "text": "text"}.get(sheet_type(k["kind"], h), "plain")
+        tabs.append({"name": k["kind"], "rows": [[(h, H[h]["need"]) for h in heads]], "widths": [max(14, min(30, len(h) + 4)) for h in heads],
+                     "formats": [kind_of(h) for h in heads], "notes": {i: H[h]["note"] for i, h in enumerate(heads, 1)}, "lists": lists, "freeze": True, "heights": {1: 20}})
+    xlsx.write(os.path.join(ROOT, "templates/sheets", f"Kiganto-{book}.xlsx"), tabs)
+
+def write_sheet_help(helps):
+    """The same notes for the function that lays a tab out (supabase/functions/sync-sheets)."""
+    with open(os.path.join(ROOT, "supabase/functions/sync-sheets/help.gen.ts"), "w", encoding="utf8", newline="\n") as f:
+        f.write("// Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand.\n"
+                "// What stands as a note on each heading of a connected Google Sheet, and whether the cell below is needed.\n\n"
+                "export interface Help {\n  need: \"needed\" | \"optional\" | \"panel\";\n  note: string;\n}\n\nexport const HELP: Readonly<Record<string, Readonly<Record<string, Help>>>> = {\n"
+                + "".join(f"  {k}: {{\n" + "".join(f"    {h}: {json.dumps({'need': x['need'], 'note': x['note']}, ensure_ascii=False)},\n" for h, x in hs.items()) + "  },\n" for k, hs in helps.items()) + "};\n")
+
+def write_sheet_examples(kinds, helps):
+    """A database test that saves the example row of every kind, so that none of them is wrong."""
+    def value(v):
+        m = re.fullmatch(r"@(-?\d+|month|week)( \d\d:\d\d)?", v)
+        if v == "PRJ-0001": return "pg_temp.code('projects')"
+        if v == "OPP-0001": return "pg_temp.code('opportunities')"
+        if not m: return sql_lit(v)
+        d = {"month": "date_trunc('month', pg_temp.today())::date", "week": "date_trunc('week', pg_temp.today())::date"}.get(m[1]) or f"(pg_temp.today() + {m[1]})"
+        return f"{d}::text" + (f" || {sql_lit(m[2])}" if m[2] else "")
+    L = ["-- Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand.\n",
+         "-- The example of every kind of Google Sheet (the Guide in templates/sheets/*.xlsx, the notes on the headings) is saved here\n",
+         "-- through public.sheet_rows_take, in the order of the Guide: an example that the panel would refuse fails this test.\nbegin;\n",
+         f"select plan({len(kinds) + 4});\n", open(os.path.join(ROOT, "spec/sheet_examples.sql"), encoding="utf8").read()]
+    for k in kinds:
+        filled = [(h, helps[k["kind"]][h]["example"]) for h in k["columns"] + k["extras"] if helps[k["kind"]][h]["example"]]
+        L.append(f"select is(pg_temp.example({sql_lit(k['kind'])}, array[{', '.join(sql_lit(h) for h, _ in filled)}],\n  array[{', '.join(value(v) for _, v in filled)}]), 'saved', {sql_lit(k['kind'])});\n")
+    with open(os.path.join(ROOT, "supabase/tests/schema/03_sheet_examples.test.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L) + """
+-- The workbooks are split by who may read their kinds (SHEET_BOOKS, SHEET_READERS): held against the rules of the database,
+-- with the rows just saved.
+select is(pg_temp.wrong_readers(true), null, 'every role named as a reader of a kind reads it in the panel');
+-- Who else reads such a row in the panel, because a part of it is hidden there (fees, contacts), or as one of their own.
+select is(pg_temp.wrong_readers(false), 'brands:digital_marketing_head, brands:operations_head, brands:team_lead, '
+  'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+  'brand_members:digital_marketing_head, brand_members:operations_head, brand_members:team_lead, brand_links:digital_marketing_head, brand_links:operations_head, brand_links:team_lead, '
+  'contract_services:digital_marketing_head, contract_services:operations_head, contract_services:team_lead, opportunities:finance, calls:digital_marketing_head, calls:operations_head, calls:team_lead, calls:finance, '
+  'growth_plans:finance, proposals:sales_ops, task_templates:digital_marketing_head, task_templates:operations_head, task_templates:team_lead, task_templates:employee, '
+  'ad_accounts:operations_head, ad_accounts:sales_head, ad_accounts:team_lead, creators:operations_head, '
+  'kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
+  'and no other role reads one of those rows, but those named here');
+select is((select string_agg(k.kind || '.' || c.header, ', ') from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
+           where k.book = 'daily' and not c.header = any (k.apart) and (c.header ~ '_inr$' or c.col is not null and not has_column_privilege('authenticated', 'public.' || k.kind, c.col, 'select'))), null,
+          'the file of the team has no column of money and none that is hidden in the panel');
+select is((select string_agg(k.kind, ', ') from public.sheet_kinds() k where k.book = 'daily' and (cardinality(k.readers) > 0 or cardinality(k.private_to) > 0)), null, 'nor a kind that only some may read');
+""" + "select * from finish();\nrollback;\n")
+
+def write_sheets(order):
+    kinds = sheet_kinds(order)
+    helps = sheet_help(kinds)
+    with open(os.path.join(ROOT, "spec/sheet_kinds.json"), "w", encoding="utf8", newline="\n") as f:
+        f.write("[\n" + ",\n".join(json.dumps(k) for k in kinds) + "\n]\n")
+    arr = lambda xs: "'{" + ",".join(xs) + "}'"
+    with open(os.path.join(ROOT, "spec/sheet_kinds.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("-- BEGIN spec/sheet_kinds.sql (generated by spec/spec.py)\n" +
+                ",\n".join(f"    ('{k['kind']}', {k['position']}, {arr(k['columns'])}, {arr(k['extras'])}, {arr(k['shown'])}, {arr(k['private_to'])}, '{k['book']}', {arr(k['readers'])}, {arr(k['apart'])})" for k in kinds) +
+                "\n-- END spec/sheet_kinds.sql\n")
+    d = os.path.join(ROOT, "templates/sheets"); os.makedirs(d, exist_ok=True)
+    for fn in os.listdir(d):
+        if fn.endswith((".csv", ".xlsx")): os.remove(os.path.join(d, fn))
+    L = ["# Google Sheets that are read live\n\nGenerated by `spec/spec.py`. One tab for each kind, named like the file. The first row has the columns of `templates/import/` exactly; ",
+         "the columns under \"You may add\" are optional and let the daily work be done in the sheet. The columns under \"Filled by the panel\" show a number that the panel gives. ",
+         "The workbooks have them ready, with notes and lists. Upload them to Google Drive, not the CSV files. How to connect and fill a sheet: `docs/training/google-sheets.md`. Set-up in Google: `docs/11`, `docs/12`.\n\n",
+         "Whoever can open a Google file reads every tab in it, so the workbooks are split by who may read them in the panel (docs/04, sections 3 and 6).\n\n| Workbook | For | Tabs |\n|---|---|---|\n",
+         *(f"| `Kiganto-{b}.xlsx` | {who} | {', '.join(ks.split())} |\n" for b, (_, who, ks) in SHEET_BOOKS.items()),
+         "\n`projects` stands in two of them: without `value_inr` for the team, with it among the money.\n\nDaily updates have no tab: everybody writes their own in the panel.\n\nOnly the kinds with an addition are listed; every other kind has the columns of its import template and nothing else.\n\n",
+         "| Tab | Columns | You may add | Filled by the panel |\n|---|---|---|---|\n"]
+    for k in kinds:
+        with open(os.path.join(d, f"{k['kind']}.csv"), "w", encoding="utf8", newline="") as f:
+            csv.writer(f).writerow([h for h in k["columns"] if h not in k["apart"]] + k["extras"] + k["shown"])
+        if k["extras"] or k["shown"] or k["kind"] in SHEET_ONLY:
+            L.append(f"| `{k['kind']}` | {', '.join(k['columns']) if k['kind'] in SHEET_ONLY else 'as `templates/import/' + k['kind'] + '.csv`'} | {', '.join(k['extras']) or 'none'} | {', '.join(k['shown']) or 'none'} |\n")
+    L.append("\nWhat to write in each column: `docs/training/sheet-headings.generated.md`, the tab Headings of the workbook, or the note on the heading.\n")
+    with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+    for book in SHEET_BOOKS: write_workbook(book, kinds, helps)
+    write_sheet_help(helps); write_sheet_examples(kinds, helps); write_headings_doc(kinds, helps)
 
 def write_templates():
     d = os.path.join(ROOT, "templates/import"); os.makedirs(d, exist_ok=True)
@@ -2393,16 +3017,18 @@ def write_templates():
         fillers = sorted({b for c in t["columns"] if c["imp"] for b in c["by"] if b in ROLE_CODES})
         rows.append((order.index(t["name"]) if t["name"] in order else 99, t, h, fillers))
     rows.sort(key=lambda r: r[0])
+    write_sheets(order)
     L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
-         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number). Save as **CSV UTF-8**; semicolons or tabs between the columns are taken too, an Excel workbook is not. Set phone numbers, UTRs and dates to text before typing: a number the spreadsheet cut to `9.19E+11` is refused. Capitals and spaces are taken in choices and codes (`Team Lead` is `team_lead`, `Social Media` is `social_media`). Leave a cell empty when there is nothing to fill in: `N/A` and `-` are refused. `performance_terms` looks like `{\"rate\": 10, \"basis\": \"ad_spend_pct\"}`. `rate_card` looks like `{\"reel\": 1500000}` and is in **paise**, the one amount that is.\n\n",
+         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number). Where a column ends in `_id`, write what you know: `site_id` takes the domain of the website, `social_account_id` the network and the page (`instagram:urbanthreads`) or the client and the network (`urban-threads:instagram`), `scope_id` the work email of the person or the code of the department or unit. Save as **CSV UTF-8**; semicolons or tabs between the columns are taken too, an Excel workbook is not. Set phone numbers, UTRs and dates to text before typing: a number the spreadsheet cut to `9.19E+11` is refused. Capitals and spaces are taken in choices and codes (`Team Lead` is `team_lead`, `Social Media` is `social_media`). Leave a cell empty when there is nothing to fill in: `N/A` and `-` are refused. `performance_terms` looks like `{\"rate\": 10, \"basis\": \"ad_spend_pct\"}`. `rate_card` looks like `{\"reel\": 1500000}` and is in **paise**, the one amount that is.\n\n",
          "**Trying again.** At most 12 checks in 10 minutes for each person, refused files included. The same file a second time does no harm: the check says on which day it was loaded, and no row comes in twice. It is not the way to correct what is loaded: in the sheets without a key of their own (contacts, links, deals, tasks) a row comes in as a new one when a cell of it was changed in the file, or when the record was changed, archived or lost in the panel. The check compares what is stored, so another order in a list or another day of the same `period_month` makes no difference. Only payments without a reference are asked about instead of refused. How to save a sheet, step by step, and what each message means: docs/12 part 10.\n\n",
          "**People.** Managers above the people who report to them. A manager is the Founder, the Business Head, the Digital Marketing Head, the Operations Head, the Head of Sales or a Team Lead; nobody else can be one, so the people of HR and Finance go under the Business Head. The work email must be of a domain in `allowed_email_domains`. Whoever was entered before the load (docs/12 part 9) stays out of the file.\n\n",
          "**Contracts of clients from before the panel.** Load `contracts.csv`, then `contract_services.csv`. A contract needs its number, comes in with the status it has now, and is refused when the client's live contract came from a deal in the panel, when it is active or paused and its term is over or the client has left, and when it starts before 2010 or more than a year from now. A number that differs only in capitals, spaces or the kind of dash is the same number. GST (0 to 40 percent) and payment terms (0 to 180 days) are taken as the file has them. Services that do not add up to the contract's fee are taken, and the check names the contract. A mistake is corrected on the brand's **Billing** tab. Services are added only to contracts loaded this way. Nobody gets a message. The alert for the monthly invoice starts the month after the load; an active contract that renews within 30 days shows as due for renewal, because it is.\n\n",
          "**What those clients have signed.** Load `sows.csv` (one row for each contract), then `sow_items.csv` (one row for each deliverable and what it is a month). The Business Head or the Founder loads it, because whoever approves a SOW decides what counts. Only for contracts that were loaded from a file and still run, one scope at a time for each, and only a scope that was signed by the day the contract was loaded; a later one goes through a deal and its approval. Not while the client has a deal whose SOW is being agreed or is in force. It comes in as signed on the day the file says: nobody approves it again and nobody gets a message. A line names a service of that contract and a quantity above zero. The deliverables of a month are planned from the day of the load on: nothing is opened for the time before, and in the month of the load only the days from then on are due. Lines can be added for 30 days, and a scope that was loaded wrongly can be taken back on the brand's page for as long, while nothing was delivered on it; after that it can only be ended. It also ends with its contract, and rests while that is paused.\n\n",
          "**Invoices.** One with `issued_on`, up to today, counts as sent on that day: nobody is asked to send it again, and it is followed up when `due_on` has passed. Leave `issued_on` empty for one the client does not have yet; it then stands under **To send**. A credit note always comes in as not sent. `total_inr` is `amount_inr` plus `gst_inr`.\n\n",
          "**Payments** name the invoice by its number, with the client beside it: a number that belongs to another client is refused, so that a mistyped one books nothing. The same payment (invoice, amount, date and reference, however the reference is written) is not loaded twice; a second one on the same day has its own reference. The check asks about a payment that may be there already because one of the two has no reference, more than is due, TDS above 20 percent and a year before 2010; it does not refuse them.\n\n",
+         "**Recurring work** (`task_templates.csv`). `items` is the list of tasks: `[{\"title\": \"Follow up unpaid invoices\", \"effort\": \"s\", \"offset_days\": 0}]`, with the effort `xs`, `s`, `m`, `l` or `xl` and the working days until the task is due. `recurrence` is `FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,TH` or `FREQ=MONTHLY;BYMONTHDAY=25` (`-1` is the last day). `gives_to` says who gets the tasks: `lead` (the lead of the department, also when the cell is empty), `person` (with `person_work_email`; somebody of the department when one is named), `role` (with `for_role`; everybody who has it, in the department when one is named, else in the company) or `brand_managers` (the Account Manager of each active client, one task for each client). `due_time` is India time, `15:00`. A list to start from, with the regular work of every role, is `templates/starter/task_templates.csv`; it is loaded here like any other file.\n\n",
          "**Never put passwords, tokens, bank account, card, PAN or Aadhaar numbers in any sheet.** The importer rejects columns it does not know.\n\n",
-         "**Who loads a sheet.** \"Filled by\" is who owns the data in it. \"Loaded by\" is who can load the file: the upload rule (docs/04 §3) lets the Portal Admin upload any sheet, the Founder and the Business Head any sheet but `people_private.csv` (user decision 2026-12-25), Finance its billing sheets, HR its people sheets and the holidays, the Head of Sales also contracts and their services, and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) `brands.csv` and `brand_members.csv` (user decision 2026-12-24). Every row is then written as the uploader, through the same row and column rules as the panel. So a sheet loads only for an uploader who may also write its rows: the Account Manager, the Digital Marketing Head, the Operations Head and the Team Lead may upload `brands.csv` but every row is refused (only the Founder, the Business Head and the Head of Sales create brands); of `brand_members.csv` the Account Manager loads the rows of its own brands; the Digital Marketing Head and the Operations Head load people of a unit they head (or their home unit) onto brands with a live contract line of that same unit; the Team Lead loads people of its own or led department, for that department, onto brands with a live contract line of it. None of the three adds themselves, the Founder or the Business Head, or an `account_manager` row. Contracts come first: until a brand has a contract with a service of their unit or department, these three are refused with \"No live contract line of your unit or department on this brand yet\", so at go-live the Business Head loads all the members. The Portal Admin holds no business records (docs/04 §1), so it loads the reference sheets only.\n\n",
+         "**Who loads a sheet.** \"Filled by\" is who owns the data in it. \"Loaded by\" is who can load the file: the upload rule (docs/04 §3) lets the Portal Admin upload any sheet, the Founder and the Business Head any sheet but `people_private.csv` (user decision 2026-12-25), Finance its billing sheets, HR its people sheets and the holidays, the Head of Sales also contracts and their services, and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) `brands.csv` and `brand_members.csv` (user decision 2026-12-24). Every row is then written as the uploader, through the same row and column rules as the panel. So a sheet loads only for an uploader who may also write its rows: the Account Manager, the Digital Marketing Head, the Operations Head and the Team Lead may upload `brands.csv` but every row is refused (only the Founder, the Business Head and the Head of Sales create brands); of `brand_members.csv` the Account Manager loads the rows of its own brands; the Operations Head loads people of Agency, Studio, AI Studio and Tech, and the Digital Marketing Head people of a unit they head (or their home unit), onto brands with a live contract line of that same unit; the Team Lead loads people of its own or led department, for that department, onto brands with a live contract line of it. None of the three adds themselves, the Founder or the Business Head, or an `account_manager` row. Contracts come first: until a brand has a contract with a service of their unit or department, these three are refused with \"No live contract line of your unit or department on this brand yet\", so at go-live the Business Head loads all the members. The Portal Admin holds no business records (docs/04 §1), so it loads the reference sheets only.\n\n",
          "| Order | File | Filled by | Loaded by | Columns |\n|---|---|---|---|---|\n"]
     for i, (o, t, h, fillers) in enumerate(rows, 1):
         top = [] if t["name"] == "people_private" else ["founder", "bh"]
@@ -2476,17 +3102,17 @@ def write_sql():
 UNITS = [  # code, name, tagline, sort
     ("agency", "Kiganto Agency", "Discover. Market. Grow.", 1),
     ("studio", "Kiganto Studio", "Imagine. Create. Inspire.", 2),
-    ("ai_studio", "Kiganto AI Studio", "Generate. Automate. Innovate.", 3),
+    ("ai_studio", "Kiganto AI", "Generate. Automate. Innovate.", 3),
     ("tech", "Kiganto Tech", "Design. Develop. Scale.", 4),
     ("shared", "Shared functions", None, 5),
     ("management", "Management", None, 6),
 ]
 ALLOWED_EMAIL_DOMAINS = ["kigantoglobal.com"]  # Q-01 answered 2026-12-22: the only Google Workspace domain allowed to sign in
 
-DEPARTMENTS = [  # unit, code, name
+DEPARTMENTS = [  # unit, code, name; the delivery ones in the order of the menu (private.menu_order, web lib/units.ts)
     ("agency", "social_media", "Social media"), ("agency", "performance_ads", "Performance ads"),
-    ("agency", "seo", "SEO and AI search"), ("agency", "influencer", "Influencer and PR"),
-    ("studio", "studio", "Studio"), ("ai_studio", "ai", "AI Studio"), ("tech", "tech", "Tech"),
+    ("agency", "seo", "SEO"), ("agency", "influencer", "Influencers"),
+    ("studio", "studio", "Studio"), ("ai_studio", "ai", "Kiganto AI"), ("tech", "tech", "Tech"),
     ("shared", "sales", "Sales"), ("shared", "sales_ops", "Sales operations"),
     ("shared", "account_management", "Account management"), ("shared", "hr", "HR"),
     ("shared", "talent", "Talent management"), ("shared", "finance", "Finance"),
@@ -2577,6 +3203,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "defect_sla_hours": ({"critical": 10, "high": 20, "medium": 50, "low": 100}, "Time to fix a defect in working hours, by severity; a day is 10 (P4-T08 default, not confirmed)"),
     "project_steps": (["Research", "Strategy", "Planning", "Execution", "Reporting"], "The steps a new project can start with, in order (Q-33)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
+    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; user decision, 28 Dec 2026)"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
     "working_hours": ({"start": "09:30", "end": "19:30"}, "Office hours used for working-hour SLAs (Q-12)"),
@@ -2607,7 +3234,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
                      "studio": "department_lead", "ai": "department_lead", "tech": "department_lead", "sales": "sales_head",
                      "people": "hr", "performance": "hr", "hiring": "talent", "tasks": "ops", "updates": "ops", "calendar": "ops",
-                     "brands": "bh", "reviews": "founder"},
+                     "brands": "bh", "reviews": "founder", "decisions": "founder", "depts": "bh", "projects": "ops"},
                     "Who a page remark goes to unless the writer picks someone else (03 §2)"),
 }
 
@@ -2696,7 +3323,7 @@ def role_profile_rows():
             c, l, lp, r, d = FIRST_UPDATE; steps.append(dict(code=c, label=l, link_path=lp, required=r, due_working_days=d))
         steps += [dict(code=c, label=l, link_path=lp, required=r, due_working_days=d) for c, l, lp, r, d in ROLE_STEPS.get(app, [])]
         joiner = [dict(item=i, category=c, owner=o, due_working_days=d) for i, c, o, d in COMMON_JOINER + ROLE_JOINER.get(app, [])]
-        kpis = [k["code"] for k in KPIS if k["role"] == app and not k["department"]]
+        kpis = [k["code"] for k in KPIS_LIVE if k["role"] == app and not k["department"]]
         rows.append(dict(role=app, home_page=f"home/{app}", daily_update_required=app not in NO_DAILY_UPDATE,
                          capacity=10 if app in HEAD_ROLES else 20, kpis=kpis, steps=steps, joiner=joiner))
     return rows
@@ -2731,7 +3358,7 @@ def write_reference_sql():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")
     L.append("\n")
     for k in KPIS:
-        L.append(f"insert into public.kpi_definitions (code, name, role, department_code, formula, unit, direction, cadence, active) values ({q(k['code'])}, {q(k['name'])}, {q(k['role'])}, {q(k['department']) if k['department'] else 'null'}, {q(k['formula'])}, {q(k['unit'])}, {q(k['direction'])}, {q(k['cadence'])}, false) on conflict (code) do update set name = excluded.name, formula = excluded.formula, unit = excluded.unit, direction = excluded.direction, cadence = excluded.cadence;\n")
+        L.append(f"insert into public.kpi_definitions (code, name, role, department_code, formula, unit, direction, cadence, evidence, cadence_text, sort, retired, active) values ({q(k['code'])}, {q(k['name'])}, {q(k['role'])}, {q(k['department']) if k['department'] else 'null'}, {q(k['formula'])}, {q(k['unit'])}, {q(k['direction'])}, {q(k['cadence'])}, {q(k['evidence'])}, {q(k['cadence_text'])}, {k['sort']}, {str(k['retired']).lower()}, false) on conflict (code) do update set name = excluded.name, formula = excluded.formula, unit = excluded.unit, direction = excluded.direction, cadence = excluded.cadence, evidence = excluded.evidence, cadence_text = excluded.cadence_text, sort = excluded.sort, retired = excluded.retired;\n")
     L.append("\n")
     sevmap = {"critical": "critical", "high": "high", "medium": "medium", "low": "low"}
     for a in ALERTS:

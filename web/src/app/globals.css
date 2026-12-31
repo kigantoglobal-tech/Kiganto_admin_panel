@@ -44,27 +44,38 @@
   --color-card: var(--card);
   /* docs/09 §1 tokens that have no shadcn name. */
   --color-surface-2: var(--s2);
+  --color-surface-4: var(--s4);
+  --color-soft: var(--ink2);
+  --color-line: var(--hl3);
+  --color-primary-hover: var(--acch);
   --color-tertiary: var(--ter);
   --color-link: var(--acc2);
   --color-selected: var(--accs);
+  --color-branch-agency: var(--agency);
+  --color-branch-studio: var(--studio);
+  --color-branch-ai: var(--ai);
+  --color-branch-tech: var(--tech);
   --color-status-ok: var(--ok);
   --color-status-attention: var(--orn);
   --color-status-critical: var(--red);
+  --color-status-critical-text: var(--redt);
   --color-status-info: var(--blu);
   --color-status-neutral: var(--sub);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: 12px;
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-card: 0 1px 2px var(--shd);
 }
 
 /*
  * docs/09 §1 theme tokens (day here, night in .dark), then the shadcn names
  * mapped onto them. One accent, cobalt (TODO(Q-22): brand assets). Status
- * colours are for status only. Every text token is 4.5:1 or more on every
+ * colours are for status only, branch colours for the square of a branch
+ * (components/layout/BranchMark.tsx), 3:1 or more. Every text token is 4.5:1 or more on every
  * surface it sits on (bg, s1, s2, s3, accs) in both themes, and the focus
  * ring 3:1: components/layout/theme-contrast.test.ts measures this file.
  */
@@ -74,20 +85,34 @@
   --s1: #ffffff;
   --s2: #f7f8fa;
   --s3: #eef0f4;
+  --s4: #e5e8ee;
   --hl: #e3e6ec;
   --hl2: #d2d7e0;
+  --hl3: #b8bfcb;
   --ink: #111522;
   --ink2: #343b4c;
   --sub: #5b6375;
   --ter: #656d7c;
   --acc: #2451f5;
+  --acch: #1b3fd6;
   --acc2: #1a3fd1;
   --accs: #eaf0ff;
   --ok: #137a36;
   --red: #d32535;
+  --redt: #b3202c;
   --orn: #a8530a;
   --yel: #8a6700;
   --blu: #0a6fae;
+  --agency: #2f5bff;
+  --studio: #c8365c;
+  --ai: #b35309;
+  --tech: #1a7f35;
+  /* Behind a window, under a card, under a window, behind a side panel; how much of its own colour a menu icon keeps by day. */
+  --ov: rgb(17 21 34 / 0.38);
+  --shd: rgb(17 21 34 / 0.05);
+  --psh: rgb(17 21 34 / 0.16);
+  --scr: rgb(17 21 34 / 0.22);
+  --icp: 60%;
 
   --background: var(--bg);
   --foreground: var(--ink);
@@ -112,7 +137,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: var(--s1);
   --sidebar-foreground: var(--ink2);
   --sidebar-primary: var(--acc);
@@ -129,20 +154,33 @@
   --s1: #111318;
   --s2: #161920;
   --s3: #1c1f28;
+  --s4: #232733;
   --hl: #252a35;
   --hl2: #343a49;
+  --hl3: #464d5f;
   --ink: #f3f5fa;
   --ink2: #c9cfdc;
   --sub: #8f96a6;
   --ter: #81899b;
   --acc: #3d61f5;
+  --acch: #4566f2;
   --acc2: #8ea8ff;
   --accs: #172040;
   --ok: #2fb457;
   --red: #f06060;
+  --redt: #ffb3b3;
   --orn: #f2994a;
   --yel: #f2c94c;
   --blu: #4eb4fc;
+  --agency: #7391ff;
+  --studio: #ee7090;
+  --ai: #f2994a;
+  --tech: #2fb457;
+  --ov: rgb(0 0 0 / 0.65);
+  --shd: rgb(0 0 0 / 0.35);
+  --psh: rgb(0 0 0 / 0.55);
+  --scr: rgb(0 0 0 / 0.5);
+  --icp: 100%;
   --sidebar: var(--bg);
 }
 
@@ -152,6 +190,12 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-size: 15px;
+    line-height: 1.5;
+    letter-spacing: -0.05px;
+  }
+  th {
+    text-align: left;
   }
   html {
     @apply font-sans;
@@ -177,12 +221,240 @@
   fieldset {
     min-width: 0;
   }
+  /* A grid without columns of its own (on a phone: "grid sm:grid-cols-3") is as wide as the page, not as its longest option. */
+  .grid {
+    grid-auto-columns: minmax(0, auto);
+  }
+  /* A label or form around a list with a long option, in a row that wraps. */
+  label,
+  form {
+    max-width: 100%;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* A card: white, 12 px corners, a hair of shadow. A shadow or ring of its own wins. */
+  .bg-card.rounded-xl.border {
+    box-shadow: var(--shadow-card);
+  }
+  /*
+   * 36 px above a section (components/data/Section.tsx). Page and other new
+   * stacks have that gap already; an older, tighter one gets the rest here.
+   */
+  .flex-col.gap-4 > [data-section]:not(:first-child) {
+    margin-top: 20px;
+  }
+  .flex-col.gap-5 > [data-section]:not(:first-child) {
+    margin-top: 16px;
+  }
+  .flex-col.gap-6 > [data-section]:not(:first-child) {
+    margin-top: 12px;
+  }
+  /* Beside each other: a heading without a button is as high as one with, so the cards start on one line. */
+  @media (min-width: 1024px) {
+    [data-cols] [data-section] > :first-child {
+      min-height: 30px;
+    }
+  }
+}
+
+/*
+ * The look of every page (docs/09 §1), taken from prototype/index.html.
+ * Outside any layer on purpose: it wins over the size and padding utilities
+ * that the pages carry, so they follow without being edited one by one. Only
+ * inside <main>: windows, the menu and the top bar have their own sizes, and
+ * so has the Inbox (data-bleed). data-plain on a table or a block keeps it out.
+ */
+#main:not([data-bleed]) {
+  & h1:not([data-plain], [data-plain] *) {
+    font-size: clamp(28px, 3.4vw, 40px);
+    line-height: 1.1;
+    letter-spacing: -1px;
+  }
+  & h2:is(.text-base, .text-lg, .text-xl):not([data-plain], [data-plain] *) {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.4px;
+  }
+  & h3.font-semibold:not(.text-xs, [data-plain], [data-plain] *),
+  &
+    .bg-card.rounded-xl
+    h2:is(.text-base, .text-lg, .text-xl):not([data-plain], [data-plain] *) {
+    font-size: 16px;
+    line-height: 1.4;
+    letter-spacing: -0.2px;
+  }
+
+  /* Second lines are 13 px; 12 px is for column heads, chips and the foot of a tile. */
+  &
+    .text-muted-foreground.text-xs:not(
+      .rounded-full,
+      h2,
+      h3,
+      dt,
+      thead,
+      thead *,
+      [data-plain] *
+    ) {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  & .bg-card.rounded-xl.border.p-4 {
+    padding: 20px;
+  }
+
+  /* Fields: 40 px high, 16 px text. The space at the sides stays the field's own (an icon may stand there). */
+  & :is(input, select, textarea).bg-background.rounded-lg.border {
+    min-height: 40px;
+    padding-block: 7px;
+    border-color: var(--input);
+    background-color: var(--card);
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  & textarea.rounded-lg.border {
+    min-height: 72px;
+  }
+  & label.text-sm.font-medium {
+    color: var(--ink2);
+    font-size: 13px;
+  }
+
+  /* Tables: no head background, lines between the rows, first and last cell flush with the card. */
+  & table:not([data-plain]) {
+    width: 100%;
+    font-size: 14px;
+
+    & > thead {
+      background: none;
+    }
+    & > thead th {
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--hl2);
+      color: var(--sub);
+      font-size: 12px;
+      font-weight: 500;
+      vertical-align: bottom;
+      white-space: nowrap;
+    }
+    & > :is(tbody, tfoot) > tr > :is(td, th) {
+      padding: 10px;
+      vertical-align: top;
+    }
+    /* On a smaller screen a head may take two lines and columns stand closer, so the table need not scroll. */
+    @media (max-width: 1399px) {
+      & > thead th {
+        padding-inline: 7px;
+        white-space: normal;
+      }
+      & > :is(tbody, tfoot) > tr > :is(td, th) {
+        padding-inline: 7px;
+      }
+    }
+    /* A name breaks inside a word only when the word itself is longer than this, not because other columns want the room: then the table scrolls. */
+    @media (min-width: 601px) {
+      & > tbody > tr > :is(td, th):is(.wrap-anywhere, :has(.wrap-anywhere)) {
+        min-width: 104px;
+      }
+    }
+    & > tbody > tr > :is(td, th) {
+      border-bottom: 1px solid var(--hl);
+    }
+    & > tbody:last-child > tr:last-child > :is(td, th) {
+      border-bottom: 0;
+    }
+    & > * > tr > :first-child {
+      padding-left: 0;
+    }
+    & > * > tr > :last-child {
+      padding-right: 0;
+    }
+    & > tbody > tr:hover > :is(td, th) {
+      background: var(--s2);
+    }
+    & :is(td, th)[data-num] {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    /* A link in a row can be pressed over 24 px (WCAG 2.5.8). In a line of text this moves nothing. */
+    & :is(td, th) a:not(.flex, .inline-flex, .block) {
+      padding-block: 4px;
+    }
+  }
+  /* The frame of a table is a card; inside a card it has no second frame. */
+  & [role="region"].border:has(> table:not([data-plain])) {
+    padding: 6px 18px 10px;
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: var(--shadow-card);
+  }
+  &
+    :is(.bg-card.rounded-xl, [data-card])
+    [role="region"].border:has(> table:not([data-plain])) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /*
+   * data-stack: on a phone every row is a block with the name of the column
+   * (data-l) before each value. components/data/Table.tsx writes both.
+   */
+  @media (max-width: 600px) {
+    & table[data-stack] {
+      &,
+      & > tbody {
+        display: block;
+      }
+      & > thead {
+        display: none;
+      }
+      & > tbody > tr {
+        display: grid;
+        padding-block: 10px;
+        border-bottom: 1px solid var(--hl);
+      }
+      & > tbody:last-child > tr:last-child {
+        border-bottom: 0;
+      }
+      & > tbody > tr > :is(td, th) {
+        display: flow-root;
+        min-width: 0;
+        padding: 3px 0;
+        border: 0;
+        text-align: left;
+      }
+      & :is(td, th)[data-num] {
+        text-align: left;
+      }
+      & > tbody > tr > :is(td, th):empty {
+        display: none;
+      }
+      & > tbody > tr > :is(td, th)[data-l] {
+        padding-left: 105px;
+      }
+      & > tbody > tr > :is(td, th)[data-l]::before {
+        content: attr(data-l);
+        white-space: normal;
+        float: left;
+        width: 98px;
+        margin-left: -105px;
+        color: var(--sub);
+        font-size: 12px;
+        font-weight: 400;
+      }
     }
   }
 }

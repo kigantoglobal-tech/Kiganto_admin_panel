@@ -1,5 +1,6 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING_LABEL } from "@/lib/format";
+import type { PersonEmbed } from "@/app/(app)/decisions/_lib/registers";
 import { TOP_ROLES } from "@/lib/top";
 
 /**
@@ -43,6 +44,20 @@ export function entersAccounts(role: AppRole): boolean {
   return WRITERS.includes(role);
 }
 
+/** Heads of more than one department ask in the name of Performance ads; the others in that of their own. */
+export const asksForAds = (role: AppRole): boolean =>
+  [...TOP_ROLES, "digital_marketing_head", "operations_head"].includes(role);
+
+/** Who can ask Studio for a new ad: who files handoffs (public.can_write_handoff), and not Studio itself. */
+export function asksStudio(role: AppRole, department?: string | null): boolean {
+  return (
+    (WRITERS.includes(role) ||
+      role === "operations_head" ||
+      role === "account_manager") &&
+    (asksForAds(role) || department !== "studio")
+  );
+}
+
 // ------------------------------------------------------------------ rows
 
 /** One row of ad_accounts, as the pages read it. */
@@ -67,7 +82,12 @@ export interface Account {
   history_read_at: string | null;
   archived_at: string | null;
   /** null: the brand is not shared with this person. */
-  brand: { slug: string; name: string } | null;
+  brand: {
+    slug: string;
+    name: string;
+    /** Its Account Manager, when the reader may know who that is. */
+    manager?: PersonEmbed | null;
+  } | null;
   owner: string | null;
 }
 
@@ -202,7 +222,7 @@ const decimals = (value: number) =>
   `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`;
 
 export const roasText = (value: number | null): string =>
-  value === null ? NONE : decimals(value);
+  value === null ? NONE : `${decimals(value)}×`;
 export const pctText = (value: number | null): string =>
   value === null ? NONE : `${decimals(value)}%`;
 export const countText = (value: number | null): string =>
@@ -210,6 +230,10 @@ export const countText = (value: number | null): string =>
     ? NONE
     : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 export const costText = (paise: number | null): string => formatRupees(paise);
+
+/** The account's ROAS floor in hundredths; 2 without one, as its alert has it. */
+export const floorOf = (a: Pick<Account, "roas_floor">): number =>
+  Math.round((a.roas_floor ?? 2) * 100);
 
 /** ROAS and cost per purchase are for sales accounts, cost per lead for leads; without an objective, all of them. */
 export function measures(objective: Account["objective"]) {
@@ -296,6 +320,35 @@ export function awaited(
 
 export const inRupees = (a: Pick<Account, "currency">): boolean =>
   a.currency === "INR";
+
+/** The platform does not let us read the account as it should: somebody has to act. */
+export const needsFixing = (
+  a: Pick<Account, "connection_status" | "archived_at">,
+): boolean => a.archived_at === null && a.connection_status !== "connected";
+
+/** What to do about an account that is not connected. The panel cannot reconnect it (docs/08, F5). */
+export function whatToDo(
+  a: Pick<Account, "connection_status" | "platform">,
+): string | null {
+  const share =
+    a.platform === "meta"
+      ? "share it with Kiganto as a partner in Business settings"
+      : "accept the request of Kiganto's manager account";
+  switch (a.connection_status) {
+    case "connected":
+      return null;
+    case "token_expired":
+      return `Kiganto's own connection to ${PLATFORM[a.platform]} has to be renewed. The Portal Admin does that.`;
+    case "access_removed":
+      return `Our access was taken away. Ask the client to ${share} again.`;
+    case "payment_issue":
+      return "The platform reports a payment problem. Only the client can solve it.";
+    case "disconnected":
+      return `Closed or switched off at ${PLATFORM[a.platform]}. Ask the client why.`;
+    default:
+      return `Waiting for the client to ${share}.`;
+  }
+}
 
 /** Why there are no sums for this account and period, or null when there are (G-10). */
 export function whyNoTotal(

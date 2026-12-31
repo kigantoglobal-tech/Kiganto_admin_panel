@@ -1,9 +1,11 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewCampaignForm } from "../../_components/forms";
-import { BackLink } from "../../_components/parts";
 import { canFileCampaigns, loadCampaignOptions } from "../../_lib/data";
 
 export const metadata: Metadata = { title: "New campaign · Kiganto OS" };
@@ -15,13 +17,19 @@ export default async function NewCampaignPage() {
     ? await loadCampaignOptions()
     : undefined;
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <BackLink href="/agency/influencers?tab=campaigns">
-          Back to campaigns
-        </BackLink>
-        <h1 className="mt-1 text-2xl font-semibold">New campaign</h1>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <CancelLink
+            href="/agency/influencers?tab=campaigns"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
+        title="New campaign"
+        lede="One campaign for one brand. The creators are added on its own page."
+      />
       {options === undefined ? (
         <NoAccess>
           Team Leads, the Digital Marketing Head and the people on the brand add
@@ -30,8 +38,10 @@ export default async function NewCampaignPage() {
       ) : options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : (
-        <NewCampaignForm brands={options.brands} owners={options.owners} />
+        <Card>
+          <NewCampaignForm brands={options.brands} owners={options.owners} />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

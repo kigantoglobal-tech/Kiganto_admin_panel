@@ -87,8 +87,8 @@ $$;
 update public.tasks set status = 'closed' where key like 'KG-10__';
 
 select is((select array_agg(table_name || '.' || column_name order by table_name || '.' || column_name) from audit.ignored_columns()),
-          '{alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,thread_participants.last_read_at}'::text[],
-          'pin: the only columns whose change alone is not audited are alerts.last_seen_at, thread_participants.last_read_at (P1-T04q) and the text and numbers of a draft client report (P3-T09)');
+          '{alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,sheet_files.busy_until,sheet_files.channel_id,sheet_files.channel_until,sheet_files.error,sheet_files.fails,sheet_files.last_change_at,sheet_files.last_ok_at,sheet_files.next_look_at,sheet_files.prepare,sheet_files.run_id,sheet_files.share_note,sheet_files.share_warning,sheet_files.shared,sheet_files.title,sheet_files.touched_at,sheet_files.updated_at,sheet_tabs.content_hash,sheet_tabs.header,sheet_tabs.laid_out,sheet_tabs.lists_hash,sheet_tabs.notes,sheet_tabs.preview,sheet_tabs.rows_total,sheet_tabs.saved_at,sheet_tabs.title,sheet_tabs.tried_at,sheet_tabs.updated_at,thread_participants.last_read_at}'::text[],
+          'pin: the only columns whose change alone is not audited are alerts.last_seen_at, thread_participants.last_read_at (P1-T04q) and the text and numbers of a draft client report (P3-T09), and what every look at a Google Sheet writes on it (P5 sheets)');
 select is((select prosecdef from pg_proc where oid = 'audit.ignored_columns()'::regprocedure), false,
           'audit.ignored_columns is not security definer (audit schema rule, rls/05_audit)');
 select is((select prosecdef from pg_proc where oid = 'audit.log_row_change()'::regprocedure), true,

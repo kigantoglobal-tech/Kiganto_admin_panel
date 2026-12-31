@@ -1,5 +1,6 @@
 import { type AppRole, enumLabel } from "@/lib/enums";
 import { formatRupees, formatRupeesCompact } from "@/lib/format";
+import { BRANCHES } from "@/lib/units";
 
 /**
  * The numbers of the home pages (P4-T10, docs/04 §2): their words, and which
@@ -14,6 +15,10 @@ export type TileTone = "neutral" | "attention" | "critical";
 export interface TileWords {
   /** The heading of its list, and its name when it has no keys. */
   title: string;
+  /** Its name in a line of "More for you", where the line already says whose. */
+  short?: string;
+  /** Its colour there above 0, when it has no parts. Without one, "attention". */
+  tone?: TileTone;
   /** What exactly is counted, on the list page. */
   counts: string;
   /** What the day of a row is, e.g. "Due". */
@@ -32,6 +37,8 @@ export interface TileWords {
 
 const DUE_WORK =
   "Not approved, closed or cancelled, with a due time that has passed.";
+const IN_SCOPE =
+  "Tasks of your departments, and those you have, gave or review. For the Founder and the Business Head: every task.";
 const IN_REVIEW = "Submitted or under review: nobody has decided yet.";
 const SEVERITY_KEYS = {
   critical: ["Critical", "critical"],
@@ -43,18 +50,23 @@ const SEVERITY_KEYS = {
 export const TILES = {
   "my-open": {
     title: "My open tasks",
+    short: "Open",
+    tone: "neutral",
     counts: "Tasks assigned to you that are not approved, closed or cancelled.",
     at: "Due",
     who: "From",
   },
   "my-overdue": {
     title: "My overdue tasks",
+    short: "Overdue",
+    tone: "critical",
     counts: `Tasks assigned to you. ${DUE_WORK}`,
     at: "Was due",
     who: "From",
   },
   "my-due-today": {
     title: "My tasks due later today",
+    short: "Due later today",
     counts:
       "Open tasks assigned to you, due from now to midnight. Overdue ones are counted on their own.",
     at: "Due",
@@ -62,12 +74,16 @@ export const TILES = {
   },
   "my-due-week": {
     title: "My tasks due later this week",
+    short: "Due later this week",
+    tone: "neutral",
     counts: "Open tasks assigned to you, due from tomorrow to Sunday.",
     at: "Due",
     who: "From",
   },
   "my-waiting-approval": {
     title: "My tasks waiting for approval",
+    short: "Waiting for approval",
+    tone: "neutral",
     counts: "Tasks assigned to you that are submitted or under review.",
     at: "Due",
     who: "From",
@@ -122,12 +138,15 @@ export const TILES = {
 
   "team-overdue": {
     title: "Overdue tasks of the team",
+    short: "Overdue tasks",
+    tone: "critical",
     counts: `Tasks of other people that you can see. ${DUE_WORK}`,
     at: "Was due",
     who: "With",
   },
   "team-review": {
     title: "Work waiting for review",
+    short: "Waiting for review",
     counts: `Tasks of other people that you can see. ${IN_REVIEW}`,
     at: "Submitted",
     who: "By",
@@ -510,6 +529,7 @@ export const TILES = {
   },
   "payments-month": {
     title: "Payments received this month",
+    tone: "neutral",
     counts: "Payments of client brands this month, without cancelled ones.",
     at: "Received",
     amount: "inr",
@@ -629,6 +649,101 @@ export const TILES = {
       no_department: ["No department", "attention"],
     },
   },
+
+  // The figures at the top of a home (P5 L3, 20261228030000_50_home_figures).
+  "my-blocked": {
+    title: "My blocked tasks",
+    short: "Blocked",
+    tone: "critical",
+    counts: "Tasks assigned to you that are blocked.",
+    at: "Due",
+    who: "Needed from",
+  },
+  "my-review": {
+    title: "Waiting for my review",
+    counts:
+      "Submitted work you can approve now: it names you, someone you cover for, or nobody.",
+    at: "Submitted",
+    who: "By",
+  },
+  "scope-open": {
+    title: "Open tasks in scope",
+    counts: `${IN_SCOPE} Not approved, closed or cancelled.`,
+    at: "Due",
+    who: "With",
+  },
+  "scope-overdue": {
+    title: "Overdue tasks in scope",
+    counts: `${IN_SCOPE} ${DUE_WORK}`,
+    at: "Was due",
+    who: "With",
+  },
+  "scope-blocked": {
+    title: "Blocked tasks in scope",
+    counts: `${IN_SCOPE} Only blocked ones.`,
+    at: "Due",
+    who: "With",
+  },
+  "scope-brands": {
+    title: "Brands in scope",
+    counts: "Brands you can open that have not left.",
+    who: "Account Manager",
+  },
+  "scope-alerts": {
+    title: "Open alerts in scope",
+    counts:
+      "Alerts you can open, not only your own, that are open, acknowledged or snoozed.",
+    at: "Raised",
+    who: "Owner",
+    keys: SEVERITY_KEYS,
+  },
+  "decisions-open": {
+    title: "Open decisions",
+    counts: "Decisions you raised or can decide that are still open.",
+    at: "Needed by",
+    who: "Raised by",
+    keys: {
+      late: ["Past the needed-by date", "critical"],
+      open: ["Not past it"],
+    },
+  },
+  "brands-active": {
+    title: "Active client brands",
+    counts:
+      "Client brands that are active or on notice, each counted once, whatever number of branches works for it.",
+    who: "Account Manager",
+  },
+  "spend-today": {
+    title: "Ad spend today",
+    counts:
+      "What the ad accounts spent today, by their last reading. An account that was not read for 3 hours, is not connected or does not run in rupees is not in the sum and says so.",
+    at: "Read",
+    who: "Owner",
+    amount: "inr",
+    missing: "Not in the sum",
+    keys: {
+      read: ["Read in the last 3 hours"],
+      not_read: ["Not read in the last 3 hours", "attention"],
+      not_connected: ["Not connected", "critical"],
+      other_currency: ["Not in rupees", "attention"],
+    },
+  },
+  "unit-people": {
+    title: "People by branch",
+    counts:
+      "People who work here, by the branch of their department. Management, Shared functions and people without a department are outside the branches.",
+    who: "Manager",
+  },
+  "people-mapped": {
+    title: "People and their sign-in",
+    counts:
+      "People who work here, by whether an account that can sign in belongs to them.",
+    at: "Joined",
+    keys: {
+      mapped: ["With a sign-in"],
+      not_mapped: ["Without a sign-in yet", "attention"],
+    },
+  },
 } as const satisfies Readonly<Record<string, TileWords>>;
 
 export type TileId = keyof typeof TILES;
@@ -670,10 +785,7 @@ export function keyWords(
 }
 
 export const UNIT_NAMES: Readonly<Record<string, string>> = {
-  agency: "Agency",
-  studio: "Studio",
-  ai_studio: "AI Studio",
-  tech: "Tech",
+  ...Object.fromEntries(BRANCHES.map(({ code, name }) => [code, name])),
   other: "Outside the four units",
 };
 
@@ -741,9 +853,7 @@ export interface SectionWords {
   title: string;
   description?: string;
   tiles: readonly TileId[];
-  /** The tile whose first rows stand under the numbers, and which of its keys. */
-  list?: TileId;
-  listKey?: string;
+  /** The heading of its first records, in a section that stands in full (DECIDES). */
   listTitle?: string;
   /** Said when nothing is counted at all. */
   empty: string;
@@ -757,7 +867,6 @@ export const SECTIONS = {
     description:
       "What you can decide now, oldest first. Each opens where you decide it.",
     tiles: ["approvals"],
-    list: "approvals",
     listTitle: "Waiting longest",
     empty: "Nothing waits for your decision.",
   },
@@ -765,7 +874,6 @@ export const SECTIONS = {
   "approvals-some": {
     title: "Waiting for my decision",
     tiles: ["approvals"],
-    list: "approvals",
     listTitle: "Waiting longest",
     empty: "",
     onlyWhenSome: true,
@@ -773,15 +881,11 @@ export const SECTIONS = {
   "decisions-late": {
     title: "Decisions past their date",
     tiles: ["decisions-decider-overdue", "decisions-others-overdue"],
-    list: "decisions-others-overdue",
-    listTitle: "Waiting for somebody else",
     empty: "No open decision is past its needed-by date.",
   },
   changes: {
     title: "What changed in the last 7 days",
     tiles: ["changes"],
-    list: "changes",
-    listTitle: "Newest first",
     empty: "Nothing of note changed in the last 7 days.",
   },
   company: {
@@ -793,74 +897,52 @@ export const SECTIONS = {
       "handoffs-requested",
       "handoffs-overdue",
     ],
-    list: "team-overdue",
-    listTitle: "Overdue longest",
     empty: "Nothing is overdue, blocked or waiting.",
   },
   weekly: {
     title: "Weekly summaries",
-    description: "The summary that is due this week, by department.",
     tiles: ["weekly-summaries"],
     empty: "No department with a Team Lead owes you a summary this week.",
   },
   "blockers-age": {
     title: "Blockers by age",
     tiles: ["blockers-age"],
-    list: "blockers-age",
-    listTitle: "Open longest",
     empty: "No open blockers.",
   },
   "brands-health": {
     title: "Client brands by health",
     tiles: ["brands-health"],
-    list: "brands-health",
-    listTitle: "Longest in their health",
     empty: "No client brands yet. Brands you work with show here.",
   },
   deliverables: {
     title: "This month's deliverables",
     tiles: ["deliverables"],
-    list: "deliverables",
-    listKey: "behind",
-    listTitle: "Behind",
     empty:
       "No deliverables this month. They come from the signed SOWs of your brands.",
   },
   "client-issues": {
     title: "Client issues",
     tiles: ["client-issues"],
-    list: "client-issues",
-    listTitle: "Longest open",
     empty: "No open client issues.",
   },
   "ad-spend": {
     title: "Ad spend today against the cap",
     tiles: ["ad-spend"],
-    list: "ad-spend",
-    listTitle: "Highest first",
     empty: "No ad accounts are entered yet.",
   },
   reports: {
     title: "Client reports due",
     tiles: ["reports-due"],
-    list: "reports-due",
-    listTitle: "Due first",
     empty: "No client report is late or due in the next 7 days.",
   },
   renewals: {
     title: "Renewals",
     tiles: ["renewals"],
-    list: "renewals",
-    listTitle: "Next",
     empty: "No contract renews soon.",
   },
   pipeline: {
     title: "Pipeline by stage",
-    description:
-      "Open deals, their expected monthly value and the longest wait in the stage.",
     tiles: ["pipeline"],
-    list: "pipeline",
-    listTitle: "Longest in their stage",
     empty: "No open deals.",
   },
   "sales-waiting": {
@@ -872,22 +954,16 @@ export const SECTIONS = {
       "sows-unsigned",
       "invoices-to-send",
     ],
-    list: "proposals-waiting",
-    listTitle: "Proposals sent first",
     empty: "Nothing waits in sales.",
   },
   leads: {
     title: "My leads and follow-ups",
     tiles: ["my-leads", "follow-ups", "my-calls", "proposals-waiting"],
-    list: "follow-ups",
-    listTitle: "Follow-ups due",
     empty: "No leads or calls of yours yet.",
   },
   routing: {
     title: "Routing and follow-ups",
     tiles: ["leads-unrouted", "follow-ups", "calls-unowned", "my-calls"],
-    list: "leads-unrouted",
-    listTitle: "Leads without an owner, oldest first",
     empty: "No lead waits for an owner and no follow-up is due.",
   },
   client: {
@@ -898,94 +974,135 @@ export const SECTIONS = {
       "sows-unsigned",
       "invoices-to-send",
     ],
-    list: "sows-unsigned",
-    listTitle: "SOWs not signed",
     empty: "No calls, proposals, SOWs or invoices wait.",
   },
   quality: {
     title: "Waiting for quality control",
     tiles: ["qc-waiting"],
-    list: "qc-waiting",
-    listTitle: "Due first",
     empty: "Nothing waits for quality control.",
   },
   capacity: {
     title: "Capacity",
     tiles: ["capacity"],
-    list: "capacity",
-    listKey: "over",
-    listTitle: "Overloaded",
     empty: "Nobody reports to you yet.",
   },
   people: {
     title: "People and joiners",
     tiles: ["people-changes", "joiners", "joiner-items"],
-    list: "joiner-items",
-    listTitle: "Joiner checklist, due first",
     empty: "No joiners and no changes in the next 30 days.",
   },
   requests: {
     title: "Leave and HR requests",
     tiles: ["leave-waiting", "hr-requests"],
-    list: "hr-requests",
-    listTitle: "HR requests, due first",
     empty: "No request waits.",
   },
   appraisals: {
     title: "Appraisals",
     tiles: ["appraisals"],
-    list: "appraisals",
-    listKey: "late",
-    listTitle: "Late",
     empty: "No performance reviews yet.",
   },
   hiring: {
     title: "Hiring",
     tiles: ["requisitions", "candidates", "interviews"],
-    list: "interviews",
-    listTitle: "Interviews, next first",
     empty: "No requisitions or candidates yet.",
   },
   billing: {
     title: "Billing",
     tiles: ["invoices-to-send", "invoices-unpaid", "payments-month"],
-    list: "invoices-unpaid",
-    listTitle: "Unpaid, due first",
     empty: "No invoices to send, none unpaid and no payments this month.",
   },
   "people-setup": {
     title: "People to set up",
     tiles: ["people-setup"],
-    list: "people-setup",
-    listTitle: "Joined first",
     empty: "Everyone has signed in and has a department.",
   },
   mine: {
     title: "Remarks and meetings",
     tiles: ["my-remarks", "my-meetings"],
-    list: "my-remarks",
-    listTitle: "Remarks, reply-by first",
     empty:
       "No remark waits for your answer and no meetings in the next 7 days.",
+  },
+  "team-work": {
+    title: "Team work",
+    tiles: ["team-overdue", "team-review"],
+    empty: "Nothing is overdue or waiting for review.",
+  },
+  updates: {
+    title: "Daily updates",
+    tiles: ["board", "board-missing-7d"],
+    empty: "Nobody whose updates you follow must submit one.",
+  },
+  handoffs: {
+    title: "Handoffs",
+    tiles: ["handoffs-requested", "handoffs-overdue"],
+    empty: "No handoffs are waiting.",
+  },
+  "decisions-raised": {
+    title: "Decisions I raised",
+    tiles: ["decisions-owner-overdue"],
+    empty: "None is past its needed-by date.",
+  },
+  "my-tasks": {
+    title: "My tasks",
+    tiles: [
+      "my-open",
+      "my-overdue",
+      "my-blocked",
+      "my-due-today",
+      "my-due-week",
+      "my-waiting-approval",
+    ],
+    empty: "No open tasks for you.",
+  },
+  /** For those whose figures at the top are already their own tasks. */
+  "my-week": {
+    title: "My tasks",
+    tiles: ["my-due-today", "my-due-week", "my-waiting-approval"],
+    empty: "Nothing more is due this week.",
+  },
+  "my-alerts": {
+    title: "My open alerts",
+    tiles: ["my-alerts"],
+    empty: "No open alerts for you.",
   },
 } as const satisfies Readonly<Record<string, SectionWords>>;
 
 export type SectionId = keyof typeof SECTIONS;
 export const sectionOf = (id: SectionId): SectionWords => SECTIONS[id];
 
+/** Stands high on a home, with its list: often the only way to a decision. Every other section is a line of "More for you". */
+export const DECIDES: ReadonlySet<SectionId> = new Set([
+  "approvals",
+  "approvals-some",
+]);
+
 /**
- * What a role's home adds to the sections everyone has (docs/04 §2), in order.
- * The Founder's and Business Head's come after the unit grid, the heads' after
- * their departments.
+ * The sections of each role's home (docs/04 §2), in order: what the prototype
+ * does not have. Each asks only for numbers the database gives the role
+ * (tiles.test.ts compares them).
  */
 export const ROLE_SECTIONS: Readonly<Record<AppRole, readonly SectionId[]>> = {
-  founder: ["approvals", "changes", "company", "decisions-late", "weekly"],
+  founder: [
+    "approvals",
+    "changes",
+    "company",
+    "decisions-late",
+    "weekly",
+    "updates",
+    "mine",
+    "my-alerts",
+    "my-tasks",
+  ],
   business_head: [
     "approvals",
     "changes",
     "company",
     "decisions-late",
     "weekly",
+    "updates",
+    "mine",
+    "my-alerts",
+    "my-tasks",
   ],
   digital_marketing_head: [
     "approvals",
@@ -993,41 +1110,186 @@ export const ROLE_SECTIONS: Readonly<Record<AppRole, readonly SectionId[]>> = {
     "ad-spend",
     "reports",
     "client-issues",
-    "blockers-age",
     "deliverables",
+    "team-work",
+    "blockers-age",
+    "handoffs",
+    "updates",
     "weekly",
+    "decisions-raised",
+    "mine",
+    "my-alerts",
+    "my-tasks",
   ],
   operations_head: [
-    "blockers-age",
     "approvals",
-    "weekly",
+    "blockers-age",
+    "handoffs",
+    "team-work",
     "deliverables",
     "client-issues",
     "quality",
+    "updates",
+    "weekly",
+    "decisions-raised",
+    "mine",
+    "my-alerts",
+    "my-tasks",
   ],
-  sales_head: ["pipeline", "sales-waiting", "renewals", "approvals"],
+  sales_head: [
+    "approvals",
+    "pipeline",
+    "sales-waiting",
+    "renewals",
+    "updates",
+    "blockers-age",
+    "handoffs",
+    "decisions-raised",
+    "mine",
+    "my-alerts",
+    "my-week",
+  ],
   team_lead: [
     "approvals",
     "quality",
     "capacity",
     "deliverables",
     "client-issues",
+    "team-work",
+    "updates",
+    "blockers-age",
+    "handoffs",
     "weekly",
+    "decisions-raised",
+    "mine",
+    "my-alerts",
+    "my-tasks",
   ],
-  sales_exec: ["leads", "approvals-some"],
-  sales_ops: ["routing", "approvals-some"],
+  sales_exec: [
+    "approvals-some",
+    "leads",
+    "my-week",
+    "mine",
+    "my-alerts",
+    "blockers-age",
+    "handoffs",
+  ],
+  sales_ops: [
+    "approvals-some",
+    "routing",
+    "my-week",
+    "mine",
+    "my-alerts",
+    "blockers-age",
+    "handoffs",
+  ],
   account_manager: [
+    "approvals",
     "brands-health",
     "deliverables",
     "client-issues",
     "reports",
     "renewals",
-    "approvals",
     "client",
+    "decisions-raised",
+    "my-week",
+    "mine",
+    "my-alerts",
+    "blockers-age",
+    "handoffs",
   ],
-  employee: ["approvals-some"],
-  hr: ["people", "requests", "appraisals", "approvals-some"],
-  talent: ["hiring", "approvals-some"],
-  finance: ["billing", "approvals-some"],
-  portal_admin: ["people-setup"],
+  employee: [
+    "approvals-some",
+    "my-week",
+    "mine",
+    "my-alerts",
+    "blockers-age",
+    "handoffs",
+  ],
+  hr: [
+    "approvals-some",
+    "people",
+    "requests",
+    "appraisals",
+    "updates",
+    "my-week",
+    "mine",
+    "my-alerts",
+  ],
+  talent: ["approvals-some", "hiring", "my-week", "mine", "my-alerts"],
+  finance: ["approvals-some", "billing", "my-week", "mine", "my-alerts"],
+  portal_admin: ["people-setup", "my-tasks", "mine", "my-alerts"],
+};
+
+// ------------------------------------------------------------------ figures
+
+export interface Figure {
+  /** Its words on the strip; the list behind it has its own (TILES). */
+  label: string;
+  tile: TileId;
+  /** Only this part of the tile. */
+  key?: string;
+  /** The sum in paise instead of how many. */
+  money?: boolean;
+  /** Red when it is above 0. */
+  hot?: boolean;
+}
+
+const COMPANY_FIGURES: readonly Figure[] = [
+  { label: "Active brands", tile: "brands-active" },
+  { label: "Monthly billing", tile: "unit-revenue", money: true },
+  { label: "Ad spend today", tile: "spend-today", money: true },
+  { label: "Overdue", tile: "unit-overdue", hot: true },
+  { label: "Blocked", tile: "scope-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  { label: "Decisions open", tile: "decisions-open" },
+];
+const LEAD_FIGURES: readonly Figure[] = [
+  { label: "Open tasks in scope", tile: "scope-open" },
+  { label: "Brands in scope", tile: "scope-brands" },
+  { label: "Overdue", tile: "scope-overdue", hot: true },
+  { label: "Blocked", tile: "scope-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  { label: "Waiting for my review", tile: "my-review" },
+];
+const own = (brands?: string, reviews = false): readonly Figure[] => [
+  { label: "My open tasks", tile: "my-open" },
+  ...(brands ? [{ label: brands, tile: "scope-brands" } as const] : []),
+  { label: "Overdue", tile: "my-overdue", hot: true },
+  { label: "Blocked", tile: "my-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  ...(reviews
+    ? [{ label: "Waiting for my review", tile: "my-review" } as const]
+    : []),
+];
+
+/**
+ * The strip at the top of each home (P5 L3), in the order of the prototype.
+ * "Waiting for my review" is left out for roles that can approve no task
+ * (Sales, Talent, Finance): the database has no such number for them. The Head
+ * of Sales and HR check the work of Sales and of Talent (Q-48).
+ */
+export const ROLE_FIGURES: Readonly<Record<AppRole, readonly Figure[]>> = {
+  founder: COMPANY_FIGURES,
+  business_head: COMPANY_FIGURES,
+  digital_marketing_head: LEAD_FIGURES,
+  operations_head: LEAD_FIGURES,
+  team_lead: LEAD_FIGURES,
+  sales_head: own("Brands in scope", true),
+  sales_ops: own("Brands in scope"),
+  sales_exec: own(),
+  account_manager: own("My brands", true),
+  employee: own("My brands", true),
+  hr: own(undefined, true),
+  talent: own(),
+  finance: own(),
+  portal_admin: [
+    { label: "Mapped employees", tile: "people-mapped", key: "mapped" },
+    {
+      label: "Never signed in",
+      tile: "people-setup",
+      key: "not_signed_in",
+      hot: true,
+    },
+  ],
 };

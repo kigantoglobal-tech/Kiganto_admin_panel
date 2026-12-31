@@ -139,6 +139,18 @@ const DETAILS: Record<string, string> = {
   same_address: "This address has it already",
   not_live: "Sending is switched off, so nothing left the panel",
   too_late: "Its day was over",
+  bounced: "The email came back: this address does not exist or refuses it",
+  bad_address: "This is not a valid email address",
+  blocked:
+    "The email service does not send to this address any more, because an earlier email came back or was reported",
+  not_taken: "The email service could not send it",
+  daily_limit: "Waits: today's emails are used up. It goes out by itself",
+  key_refused: "The email service refused our key. Tell the Portal Admin",
+  ip_refused: "The email service refused our server. Tell the Portal Admin",
+  sender_refused:
+    "The email service refused our sender address. Tell the Portal Admin",
+  account_refused:
+    "The email service does not let our account send. Tell the Portal Admin",
   token_missing: "WhatsApp is not connected",
   "graph.190": "WhatsApp refused our sign-in",
   "graph.131026": "WhatsApp cannot reach this number",

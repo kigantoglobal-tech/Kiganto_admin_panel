@@ -375,8 +375,12 @@ test.describe("remarks review (P1-T10 QA)", () => {
       const main = document.getElementById("main");
       if (main) main.scrollTop = 60;
     });
-    const filter = page.getByRole("searchbox", { name: "Filter brands" });
+    const filter = page.getByRole("searchbox", { name: "Search brands" });
     await filter.fill("Mo");
+    // The cards stand below the matrix: bring the badge in sight first, so the click itself does not scroll.
+    await badge(page, "brand", MOTORS.id).evaluate((el) =>
+      el.scrollIntoView({ block: "center" }),
+    );
     const before = await scrollState(page);
     const path = new URL(page.url()).pathname;
 
@@ -693,13 +697,13 @@ test.describe("remarks review (P1-T10 QA)", () => {
     });
     const kpis = Number(
       localSql(
-        `select count(*) from public.kpi_definitions where role = :'r'::public.app_role;`,
+        `select count(*) from public.kpi_definitions where role = :'r'::public.app_role and department_code is null and not retired;`,
         {
           r: role,
         },
       ),
     );
-    for (const where of ["/kpis", "/"]) {
+    for (const where of [`/kpis?person=${HARISH.id}`, "/"]) {
       await page.goto(where);
       const tiles = page.locator("[data-kpi-tile]");
       if (kpis === 0) {
@@ -769,7 +773,7 @@ test.describe("remarks review (P1-T10 QA)", () => {
     await badgesLoaded(page);
     const target = `brand|${MOTORS.id}||`;
     let found = false;
-    for (let i = 0; i < 120 && !found; i += 1) {
+    for (let i = 0; i < 300 && !found; i += 1) {
       await page.keyboard.press("Tab");
       found = await page.evaluate(
         (t) => document.activeElement?.getAttribute("data-badge") === t,
@@ -1058,6 +1062,9 @@ test.describe("remarks review (P1-T10 QA)", () => {
         expect(j.topic, "only one's own person channel").toBe(
           `realtime:person:${HARISH.id}`,
         );
+      } else if (j.topic.startsWith("realtime:live:")) {
+        // P5-LIVE: one empty hint for each kind of page, private as well.
+        expect(j.topic).toMatch(/^realtime:live:[a-z_]+$/);
       } else {
         expect(j.topic).toMatch(
           /^realtime:thread:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,

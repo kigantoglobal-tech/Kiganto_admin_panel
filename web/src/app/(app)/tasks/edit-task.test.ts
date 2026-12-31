@@ -143,6 +143,19 @@ describe("editTask", () => {
     expect(calls[0].row).toEqual({ title: "New words" });
   });
 
+  it("with another person it also takes the checker the database named (Q-50)", async () => {
+    result = {
+      data: [{ ...ROW, assignee_id: L1, reviewer_id: L2 }],
+      error: null,
+    };
+    const state = await send({ assignee_id: L1 });
+    expect(calls[0].row).toEqual({ assignee_id: L1 });
+    expect(state).toEqual({
+      saved: true,
+      stored: { assignee_id: L1, reviewer_id: L2 },
+    });
+  });
+
   it("says saved when the first press had arrived (P5, F-9)", async () => {
     row = { ...ROW, title: "New title" };
     const state = await send({ title: "New title " });

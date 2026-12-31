@@ -116,8 +116,16 @@ export function listText(
   list: readonly string[] | null | undefined,
   missing = "Not noted",
 ): string {
-  return list?.length ? list.join(", ") : missing;
+  return list?.length ? list.map(known).join(", ") : missing;
 }
+
+/** "youtube" as the form writes it: YouTube. Other words stay as they were typed. */
+const known = (word: string): string =>
+  [...FORMATS, ...CHANNELS].find(
+    (name) =>
+      name.toLowerCase().replace(/s$/, "") ===
+      word.trim().toLowerCase().replace(/s$/, ""),
+  ) ?? word;
 
 /** Its ads in the Meta Ad Library; without a page id, a search for its name. */
 export function metaLibrary(competitor: {

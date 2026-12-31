@@ -1,7 +1,9 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 import { DecisionRaiseForm } from "../_components/DecisionForms";
@@ -9,15 +11,18 @@ import { decisionsAccess, loadDeciders } from "../_lib/data";
 
 export const metadata: Metadata = { title: "Raise decision · Kiganto OS" };
 
+const LEDE =
+  "Ask the Founder or the Business Head to decide. Say what it is about, by when, and what a delay costs.";
+
 /** /decisions/new (docs/02 F22): context, options, recommendation, needed-by date, impact if delayed. */
 export default async function NewDecisionPage() {
   const me = await requireMe();
   if (decisionsAccess(me.role) === "none") {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Raise decision</h1>
+      <Page>
+        <PageHead title="Raise decision" lede={LEDE} />
         <NoAccess>The decision register is for Team Leads and above.</NoAccess>
-      </div>
+      </Page>
     );
   }
   const [deciders, options] = await Promise.all([
@@ -25,16 +30,19 @@ export default async function NewDecisionPage() {
     loadFormOptions(),
   ]);
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Link
-          href="/decisions"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to decisions
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold">Raise decision</h1>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <CancelLink
+            href="/decisions"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
+        title="Raise decision"
+        lede={LEDE}
+      />
       {deciders === null || options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : deciders.length === 0 ? (
@@ -43,8 +51,10 @@ export default async function NewDecisionPage() {
           decide. Ask the Portal Admin.
         </p>
       ) : (
-        <DecisionRaiseForm deciders={deciders} brands={options.brands} />
+        <Card>
+          <DecisionRaiseForm deciders={deciders} brands={options.brands} />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

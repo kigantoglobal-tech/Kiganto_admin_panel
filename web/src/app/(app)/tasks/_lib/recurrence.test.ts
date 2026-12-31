@@ -112,7 +112,7 @@ describe("the same dates as the job", () => {
         .update(texts.at(-1) ?? "")
         .digest("hex")
         .slice(0, 16),
-    ).toBe("9f1afb80c88fe3aa");
+    ).toBe("789dc5ba4f5fea88");
   });
 });
 

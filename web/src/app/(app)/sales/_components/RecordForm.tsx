@@ -53,6 +53,8 @@ export interface RecordFormProps {
   submitLabel: string;
   /** Shows a button that opens the form. Without it the form is always open. */
   openLabel?: string;
+  /** Its accessible name when a page has several, starting with the label. */
+  openName?: string;
   /** The action adds a record, with the id this form sends (lib/once.ts). */
   adds?: boolean;
   /** Saves a draft every 5 seconds while something changed (docs/09 §6). */
@@ -109,6 +111,7 @@ export function RecordForm({
   action,
   submitLabel,
   openLabel,
+  openName,
   adds = false,
   draft,
 }: RecordFormProps) {
@@ -301,12 +304,21 @@ export function RecordForm({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    // Two columns by the room the form has (it may stand in half a page), not
+    // by the width of the window. Open, it takes the whole line of its place.
+    <div
+      className={
+        open
+          ? "@container flex w-full min-w-0 flex-col gap-2"
+          : "flex flex-col gap-2"
+      }
+    >
       {openLabel ? (
         <div>
           <Button
             type="button"
             variant="outline"
+            aria-label={openName}
             aria-expanded={open}
             onClick={() => {
               setOpen(!open);
@@ -323,8 +335,8 @@ export function RecordForm({
           noValidate
           className={
             openLabel
-              ? "bg-card grid max-w-3xl gap-4 rounded-xl border p-4 sm:grid-cols-2"
-              : "grid max-w-3xl gap-4 sm:grid-cols-2"
+              ? "bg-card grid max-w-3xl grid-cols-1 gap-4 rounded-xl border p-4 @lg:grid-cols-2"
+              : "grid max-w-3xl grid-cols-1 gap-4 @lg:grid-cols-2"
           }
           onSubmit={(event) => {
             event.preventDefault();
@@ -344,7 +356,7 @@ export function RecordForm({
           {clashes.length > 0 ? (
             <div
               role="status"
-              className="flex flex-col items-start gap-2 text-sm sm:col-span-2"
+              className="flex flex-col items-start gap-2 text-sm @lg:col-span-2"
             >
               <p>
                 Someone changed this after you began to type, so it cannot be
@@ -372,7 +384,7 @@ export function RecordForm({
             <div
               role="group"
               aria-labelledby={`${id}-clash`}
-              className="border-status-attention/40 flex flex-col gap-3 rounded-lg border p-3 text-sm sm:col-span-2"
+              className="border-status-attention/40 flex flex-col gap-3 rounded-lg border p-3 text-sm @lg:col-span-2"
             >
               <p id={`${id}-clash`} className="font-semibold">
                 Someone is busy at this time
@@ -395,7 +407,7 @@ export function RecordForm({
               />
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-2 @lg:col-span-2">
             <Button type="submit" disabled={pending}>
               {pending ? "Saving" : submitLabel}
             </Button>
@@ -429,10 +441,13 @@ export function Outcome({
   refusal,
   message,
   onStage,
+  at = "",
 }: {
   refusal: Extract<Saved, { ok: false }> | null;
   message: string | null;
   onStage?: (stage: string) => void;
+  /** The deal's page, when this stands on another one: the sections are there. */
+  at?: string;
 }) {
   const next = refusal?.next;
   return (
@@ -441,7 +456,7 @@ export function Outcome({
         <p role="alert" className="text-status-critical text-sm">
           {refusal.error}{" "}
           {next?.href ? (
-            <a href={next.href} className="font-medium underline">
+            <a href={`${at}${next.href}`} className="font-medium underline">
               {next.label}
             </a>
           ) : next?.stage && onStage ? (
@@ -494,14 +509,14 @@ function Field({
       ) : null}
     </>
   );
-  const box = `flex flex-col gap-1 ${wide ? "sm:col-span-2" : ""}`;
+  const box = `flex flex-col gap-1 ${wide ? "@lg:col-span-2" : ""}`;
 
   if (type === "checks") {
     const chosen = value.split(",").filter(Boolean);
     return (
       <fieldset className={box} aria-describedby={describedBy}>
         <legend className="mb-1 text-sm font-medium">{label}</legend>
-        <div className="grid gap-1 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-1 @lg:grid-cols-2">
           {options.map((option) => (
             <label
               key={option.value}

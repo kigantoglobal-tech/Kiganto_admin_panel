@@ -1,4 +1,4 @@
-// Gmail API email provider (QUESTIONS Q-03 option B, the one the user leans towards): mail goes out from
+// Gmail API email provider (QUESTIONS Q-03: the second choice since 28 Dec 2026, see brevo.ts): mail goes out from
 // one dedicated Workspace mailbox (e.g. notifications@kigantoglobal.com) with that mailbox's own OAuth
 // refresh token. No domain-wide delegation: the token can only send as that one mailbox.
 //
@@ -213,7 +213,7 @@ export function buildRawMessage(m: EmailMessage, from: string, date: Date): stri
 }
 
 // ---- Bounces (later, optional) --------------------------------------------------------------------------
-// TODO(Q-03): bounce reading is a later, optional step. It needs a second scope on the same mailbox,
+// Bounce reading is a later, optional step (with Brevo, email-webhook does it). It needs a second scope on the same mailbox,
 // https://www.googleapis.com/auth/gmail.readonly, which this provider never asks for. The hook is this
 // interface: a reader lists the delivery-status notifications (from mailer-daemon) that arrived since the
 // last run, takes the original Message-ID from each, and maps it back with notificationIdFromMessageId().

@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  type AlertSubject,
+  readSubjectsOfIds,
+  wholeTitle,
+} from "@/components/alerts/subject-names";
+import { ruleText } from "@/lib/format";
 import { createClient } from "@/lib/supabase/browser";
 import {
   NOTIFICATION_COLUMNS,
@@ -24,8 +30,47 @@ function db() {
   return createClient();
 }
 
+/** Null: asked for, but not readable or not found. */
+export type KnownSubjects = Map<string, AlertSubject | null>;
+
+/**
+ * A message about an alert names its brand and task, as the alert does in the
+ * lists, and has its times as the panel writes them. `known` keeps the names,
+ * so the read of every minute asks only for alerts that are new.
+ */
+async function named(
+  rows: readonly NotificationRow[],
+  known: KnownSubjects,
+): Promise<NotificationRow[]> {
+  const ids = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.alert_id && !known.has(row.alert_id) ? [row.alert_id] : [],
+      ),
+    ),
+  ];
+  try {
+    const found = await readSubjectsOfIds(db(), ids);
+    for (const id of ids) known.set(id, found.get(id) ?? null);
+  } catch {
+    // The names are extra: without them the messages have their own titles.
+  }
+  return rows.map((row) =>
+    row.alert_id
+      ? {
+          ...row,
+          title: ruleText(wholeTitle(row.title, known.get(row.alert_id))),
+          body: row.body && ruleText(row.body),
+        }
+      : row,
+  );
+}
+
 /** The person's newest notifications that are not done and not snoozed now. */
-export async function loadActive(limit = 100): Promise<NotificationRow[]> {
+export async function loadActive(
+  limit = 100,
+  known: KnownSubjects = new Map(),
+): Promise<NotificationRow[]> {
   const now = new Date().toISOString();
   const { data, error } = await db()
     .from("notifications")
@@ -35,7 +80,7 @@ export async function loadActive(limit = 100): Promise<NotificationRow[]> {
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new NotificationsError("Notifications could not be loaded.");
-  return (data ?? []) as NotificationRow[];
+  return named((data ?? []) as NotificationRow[], known);
 }
 
 /** How many of them the person has not seen yet (the bell's count). */

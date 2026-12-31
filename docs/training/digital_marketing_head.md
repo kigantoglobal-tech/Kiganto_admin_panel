@@ -1,12 +1,12 @@
 # Digital Marketing Head
 
-Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads, Social media, SEO, Influencer and PR.
+Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Performance ads, SEO and Influencers.
 
-**Your Home:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Needs attention first**, **Coming up**, **Decisions you raised**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: what waits in each department, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **This month's deliverables**, **Team work**, **Blockers by age**, updates and your own tasks.
 
 ## Every day
 
-**1. Money first.** **Ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
+**1. Money first.** **Performance ads**: the red box on top and the **Status** of each brand. **Meta Ads** and **Google Ads**, **Needs fixing**, show the accounts that are not connected. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
 
 **2. Decide what waits.** The box **Waiting for my decision**: budget plans, access, work to review.
 
@@ -26,10 +26,10 @@ Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads
 
 ## Now and then
 
-- **KPIs**: your scorecard, the unit's and each department's.
+- **Performance**: your scorecard, the unit's and each department's.
 - **Projects**, **New project**: a campaign or a larger piece of work of an Agency department.
 - **People**, **Reviews**, **Reviews to write** for whoever reports to you.
-- **Add a person** to a brand, from your unit, when the brand has a contract with a service of it.
+- On a brand, **Change the team**, **Add a person**, from your unit, when the brand has a contract with a service of it. The list shows only people you can add.
 - **Handover** when somebody leaves; **Raise decision** for what is above you.
 
 ## What you cannot do, and who can

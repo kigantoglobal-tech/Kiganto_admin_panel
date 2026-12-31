@@ -219,9 +219,9 @@ export const PAGES: Readonly<Record<string, { label: string; href: string }>> =
     content: { label: "Content calendar", href: "/agency/content" },
     seo: { label: "SEO", href: "/agency/seo" },
     creators: { label: "Creators", href: "/agency/influencers" },
-    studio: { label: "Studio", href: "/studio" },
-    ai: { label: "AI Studio", href: "/tech" },
-    tech: { label: "Tech", href: "/tech" },
+    studio: { label: "Kiganto Studio", href: "/studio" },
+    ai: { label: "Kiganto AI", href: "/ai" },
+    tech: { label: "Kiganto Tech", href: "/tech" },
     sales: { label: "Sales pipeline", href: "/sales" },
     people: { label: "People", href: "/people" },
     performance: { label: "Performance", href: "/kpis" },
@@ -230,7 +230,11 @@ export const PAGES: Readonly<Record<string, { label: string; href: string }>> =
     updates: { label: "Updates", href: "/updates" },
     calendar: { label: "Calendar", href: "/calendar" },
     brands: { label: "Brands", href: "/brands" },
-    reviews: { label: "Reviews", href: "/" },
+    // The home of the Founder and the Business Head, and only theirs.
+    reviews: { label: "Overview", href: "/" },
+    decisions: { label: "Reviews and decisions", href: "/decisions" },
+    depts: { label: "Departments", href: "/departments" },
+    projects: { label: "Projects", href: "/projects" },
   };
 
 const RECORD_NOUNS: Readonly<Record<string, string>> = {

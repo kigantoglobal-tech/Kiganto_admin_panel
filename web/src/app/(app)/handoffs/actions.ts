@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
@@ -115,7 +115,7 @@ export async function requestHandoff(
   if (error || !data)
     return { error: registerErrorMessage(error, "handoff"), values };
   revalidatePath("/handoffs");
-  redirect(`/handoffs/${data.id}`);
+  return openMade(`/handoffs/${data.id}`);
 }
 
 /**
@@ -163,6 +163,42 @@ export async function makeHandoffTask(
       };
 }
 
+/** Closes a request for a new ad that nobody needs any more, for either side (public.end_ad_request). */
+export async function endAdRequest(
+  _previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  await requireMe();
+  const values = valuesOf(formData);
+  const reason = (values.reason ?? "").trim();
+  if (!UUID.test(values.id ?? ""))
+    return { error: "Open the page again.", values };
+  if (!reason || reason.length > 500)
+    return {
+      fields: {
+        reason: reason ? "At most 500 characters." : "Say why, in a few words.",
+      },
+      values,
+    };
+  const supabase = await createClient();
+  // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+  const { error } = (await supabase.rpc(
+    "end_ad_request" as never,
+    { p_handoff_id: values.id, p_reason: reason } as never,
+  )) as { error: { code?: string; message?: string } | null };
+  if (error)
+    return {
+      error: /this request is closed/.test(error.message ?? "")
+        ? "This request is closed already. Load the page again."
+        : registerErrorMessage(error, "handoff"),
+      values,
+    };
+  revalidatePath("/handoffs");
+  revalidatePath(`/handoffs/${values.id}`);
+  revalidatePath("/studio");
+  return { saved: true };
+}
+
 /** Accept, decline (receiving side) or close with notes (docs/02 F9 steps 2 and 3). */
 export async function moveHandoff(
   previous: RegisterFormState,
@@ -184,6 +220,21 @@ export async function moveHandoff(
   }
   const { id, to, notes_complete, decline_reason } = parsed.data;
   const supabase = await createClient();
+  if (to === "done") {
+    const { data: asked, error: lost } = await supabase
+      .from("handoffs")
+      .select("ad_creative_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (lost) return { error: registerErrorMessage(lost, "handoff"), values };
+    // An ad is replaced by an ad: deliverReplacement hands it over and closes this.
+    if (asked?.ad_creative_id)
+      return {
+        error:
+          "This one asks for a new ad. Close it in Kiganto Studio with Replacement delivered, which hands the new ad over.",
+        values,
+      };
+  }
   const patch: {
     status: typeof to;
     notes_complete?: boolean;

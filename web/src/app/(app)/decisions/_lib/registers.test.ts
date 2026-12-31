@@ -106,6 +106,14 @@ describe("handoffState", () => {
       nextOwner: "Studio Team Lead (none named)",
     });
   });
+  it("names the Head of Sales where they answer and no lead is named (Q-50)", () => {
+    const ops = {
+      ...row,
+      salesHead: true,
+      to_department: { id: "o", name: "Sales operations", lead: null },
+    } as HandoffRow;
+    expect(handoffState(ops, "2026-12-22").nextOwner).toBe("Head of Sales");
+  });
   it("is closed when done, never overdue", () => {
     const s = handoffState(
       { ...row, status: "done" } as HandoffRow,

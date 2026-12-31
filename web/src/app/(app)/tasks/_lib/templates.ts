@@ -2,6 +2,7 @@ import { istToday } from "@/app/(app)/updates/_lib/dates";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import { writesEveryTemplate } from "./access";
 import type { Option } from "./data";
 import type { Stop } from "./recurrence";
@@ -11,7 +12,7 @@ import { startOf, type Stored, type TemplateStart } from "./template-schema";
  * Recurring work (docs/02 F8): the task templates a person may read (their
  * department's, and the company's), as the signed-in person (G-04). A nightly
  * job (tasks.create_recurring) files the tasks of a template 7 days ahead, to
- * the lead of its department.
+ * whoever the template names (public.recurring_people answers the same).
  */
 
 /** Who gets the tasks of a department, as the job looks them up. */
@@ -23,7 +24,18 @@ export interface Lead {
   weekdays: number[];
 }
 
+/** Somebody who gets the tasks, and who checks them. */
+export interface Receives {
+  name: string;
+  /** null: nobody is above the Founder. */
+  checker: string | null;
+  /** With "brand_managers": how many of their clients this person may open. */
+  brands: number | null;
+}
+
 export interface TemplateRow {
+  /** Empty: nobody gets it now. */
+  people: Receives[];
   start: TemplateStart;
   /** null: for the whole company. */
   department: string | null;
@@ -41,13 +53,15 @@ export interface RecurringWorkData {
   cut: boolean;
   /** Departments whose recurring work this person sets up. */
   teams: Option[];
+  /** And for the whole company, or all Account Managers. */
+  company: boolean;
   leads: Record<string, Lead>;
   /** Company holidays from today on. */
   holidays: string[];
 }
 
 export const TEMPLATE_LIMIT = 200;
-const MON_TO_SAT = [1, 2, 3, 4, 5, 6];
+export const MON_TO_SAT = [1, 2, 3, 4, 5, 6];
 
 interface DepartmentRow {
   id: string;
@@ -60,6 +74,13 @@ interface StopRow {
   template_id: string;
   reason: string | null;
   last_day: string | null;
+}
+
+interface PersonRow {
+  template_id: string;
+  person: string;
+  checker: string | null;
+  brands: number | null;
 }
 
 /** The departments this person writes for: the policies' own question, asked of the database. */
@@ -83,36 +104,52 @@ async function teamsOf(
 export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
   const me = await requireMe();
   const supabase = await createClient();
-  const [templates, departments, holidays, stops] = await Promise.all([
-    supabase
-      .from("task_templates")
-      .select(
-        "id, name, department_id, service_id, recurrence, items, brand_id, instructions, due_time, starts_on, active, department:departments(name), brand:brands(name)",
-      )
-      .order("name")
-      .order("id")
-      .limit(TEMPLATE_LIMIT + 1),
-    supabase
-      .from("departments")
-      .select("id, name, active, lead_person_id")
-      .order("name"),
-    supabase
-      .from("holidays")
-      .select("day")
-      .gte("day", istToday())
-      .order("day")
-      .limit(500),
-    supabase.rpc("recurring_stops"),
-  ]);
-  if (templates.error || departments.error || holidays.error || stops.error)
+  const [templates, departments, holidays, stops, receivers] =
+    await Promise.all([
+      supabase
+        .from("task_templates")
+        .select(
+          "id, name, department_id, service_id, recurrence, items, brand_id, instructions, due_time, starts_on, gives_to, person_id, for_role, active, department:departments(name), brand:brands(name)",
+        )
+        .order("name")
+        .order("id")
+        .limit(TEMPLATE_LIMIT + 1),
+      supabase
+        .from("departments")
+        .select("id, code, name, active, lead_person_id"),
+      supabase
+        .from("holidays")
+        .select("day")
+        .gte("day", istToday())
+        .order("day")
+        .limit(500),
+      supabase.rpc("recurring_stops"),
+      supabase.rpc("recurring_people" as never),
+    ]);
+  if (
+    templates.error ||
+    departments.error ||
+    holidays.error ||
+    stops.error ||
+    receivers.error
+  )
     return null;
+  const getting = new Map<string, Receives[]>();
+  for (const { template_id, person, checker, brands } of (receivers.data ??
+    []) as unknown as PersonRow[])
+    getting.set(template_id, [
+      ...(getting.get(template_id) ?? []),
+      { name: person, checker, brands },
+    ]);
   const stopped = new Map(
     ((stops.data ?? []) as unknown as StopRow[]).map((row) => [
       row.template_id,
       { reason: row.reason, lastDay: row.last_day },
     ]),
   );
-  const places = (departments.data ?? []) as DepartmentRow[];
+  const places = inMenuOrder(
+    (departments.data ?? []) as (DepartmentRow & { code: string })[],
+  );
   const ids = [
     ...new Set(
       places.flatMap((d) => (d.lead_person_id ? [d.lead_person_id] : [])),
@@ -153,6 +190,7 @@ export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
   return {
     rows: rows.slice(0, TEMPLATE_LIMIT).map((row) => ({
       start: startOf(row),
+      people: getting.get(row.id) ?? [],
       department: row.department_id
         ? (row.department?.name ?? "A department hidden from you")
         : null,
@@ -166,6 +204,7 @@ export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
     })),
     cut: rows.length > TEMPLATE_LIMIT,
     teams: teams.map((d) => ({ id: d.id, label: d.name })),
+    company: writesEveryTemplate(me.role),
     leads,
     holidays: (holidays.data ?? []).map((h) => h.day),
   };
@@ -182,6 +221,34 @@ export async function loadServiceOptions(): Promise<Option[] | null> {
   return error
     ? null
     : (data ?? []).map((row) => ({ id: row.id, label: row.name }));
+}
+
+/** Somebody a template can name. */
+export interface PersonOption extends Option {
+  role: string;
+  department: string | null;
+  weekdays: number[];
+}
+
+/** Everybody who works here. The database checks the choice again. Null: could not be loaded. */
+export async function loadTemplatePeople(): Promise<PersonOption[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("people")
+    .select("id, full_name, display_name, role, department_id, working_days")
+    .neq("employment_status", "exited")
+    .order("full_name")
+    .limit(1000);
+  return error
+    ? null
+    : (data ?? []).map((p) => ({
+        id: p.id,
+        label: p.display_name || p.full_name,
+        role: p.role,
+        department: p.department_id,
+        weekdays: p.working_days ?? MON_TO_SAT,
+      }));
 }
 
 export interface BrandOption extends Option {

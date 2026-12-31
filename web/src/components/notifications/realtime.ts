@@ -12,14 +12,14 @@ import { createClient } from "@/lib/supabase/browser";
  *   `private: true` only after `realtime.setAuth(token)` has run (the threads
  *   module's ensureRealtimeAuth), so it never joins with the anon key. The
  *   database lets only that person receive on it and nobody send on it.
- * - **Hints, not content.** A message only says "read again" ("notifications"
- *   or "remarks"); the listener reads through the REST API, where RLS decides.
+ * - **Hints, not content.** A message only says "read again" ("notifications",
+ *   "remarks" or "chats"); the listener reads through the REST API, where RLS decides.
  *   Nothing in the payload is shown or trusted.
  * - **Sign-out.** The threads layer's teardownRealtime() removes every channel;
  *   a later listener notices the channel is gone and joins a new one.
  */
 
-export type PersonHint = "notifications" | "remarks";
+export type PersonHint = "notifications" | "remarks" | "chats";
 
 interface Entry {
   personId: string;
@@ -39,7 +39,7 @@ export function hintOf(payload: unknown): PersonHint {
     payload && typeof payload === "object"
       ? (payload as { payload?: { what?: unknown } }).payload?.what
       : undefined;
-  return what === "remarks" ? "remarks" : "notifications";
+  return what === "remarks" || what === "chats" ? what : "notifications";
 }
 
 function alive(e: Entry): boolean {

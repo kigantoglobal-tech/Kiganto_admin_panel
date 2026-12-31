@@ -3,15 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { APP_ROLES, type AppRole, ENUM_VALUES } from "@/lib/enums";
-import { daysWaiting, istWeekEnd } from "./model";
+import { daysWaiting } from "./model";
 import {
   amountText,
+  DECIDES,
   isTile,
   keyWords,
   readKey,
   recordHref,
+  ROLE_FIGURES,
   ROLE_SECTIONS,
-  SECTIONS,
   sectionOf,
   TILES,
   tileHref,
@@ -19,19 +20,36 @@ import {
   wordsOf,
 } from "./tiles";
 
-/** private.home_tiles() as the migration writes it: which roles the database answers a tile to. */
-function databaseTiles(): Map<string, AppRole[]> {
-  const sql = readFileSync(
+const migration = (name: string) =>
+  readFileSync(
     join(
       dirname(fileURLToPath(import.meta.url)),
-      "../../../../supabase/migrations/20261226100000_33_home.sql",
+      `../../../../supabase/migrations/${name}.sql`,
     ),
     "utf8",
   );
-  const text = sql.slice(
-    sql.indexOf("create function private.home_tiles()"),
-    sql.indexOf("comment on function private.home_tiles()"),
-  );
+
+/** private.home_tiles() as its migrations write it: which roles the database answers a tile to. */
+function databaseTiles(): Map<string, AppRole[]> {
+  const first = migration("20261226100000_33_home");
+  const figures = migration("20261228030000_50_home_figures");
+  const checks = migration("20261229031000_06_who_checks");
+  const text =
+    first.slice(
+      first.indexOf("create function private.home_tiles()"),
+      first.indexOf("comment on function private.home_tiles()"),
+    ) +
+    figures.slice(
+      figures.indexOf("patch_l3('private.home_tiles()'"),
+      figures.indexOf("create function private.home_task_reviews()"),
+    ) +
+    // Who reviews (Q-48): the last line of a group counts. In a patch every quote is doubled.
+    checks
+      .slice(
+        checks.indexOf("patch_who_checks('private.home_tiles()'"),
+        checks.indexOf("-- D. Who the nightly job names"),
+      )
+      .replaceAll("''", "'");
   const groups = new Map(
     [...text.matchAll(/\('([a-z_]+)', '\{([a-z_,]+)\}'/g)].map((m) => [
       m[1],
@@ -56,38 +74,46 @@ describe("the tiles of the home pages", () => {
   it.each(APP_ROLES)(
     "%s: every tile of the role's sections is one the database gives them",
     (role) => {
-      const missing = [...ROLE_SECTIONS[role], "mine" as const].flatMap((id) =>
+      const missing = ROLE_SECTIONS[role].flatMap((id) =>
         sectionOf(id).tiles.filter((t) => !database.get(t)?.includes(role)),
       );
       expect(missing).toEqual([]);
     },
   );
 
-  it("reach every role the database gives them to, on some section or by the older ones", () => {
-    // Shown by the sections of P1-T19 (sections.tsx), the unit grid and the departments.
-    const elsewhere =
-      /^(my-(open|overdue|due|waiting|alerts)|team-|handoffs-|blockers-age|board|decisions-|unit-|dept-)/;
+  it("reach every role the database gives them to, in some section, the figures or a table", () => {
+    // The branch cards and the two tables (UnitCards.tsx, MoreForYou.tsx);
+    // what I can review is a part of "Waiting for my decision", and "Alerts"
+    // is a block of every home (Blocks.tsx), as "Decisions" is (DecisionCards.tsx).
+    const elsewhere = /^(unit-|dept-|(my-review|scope-alerts|decisions-open)$)/;
     for (const [tile, roles] of database) {
       if (elsewhere.test(tile)) continue;
       const without = roles.filter(
         (role) =>
-          ![...ROLE_SECTIONS[role], "mine" as const].some((id) =>
+          !ROLE_SECTIONS[role].some((id) =>
             sectionOf(id).tiles.includes(tile as TileId),
-          ),
+          ) && !ROLE_FIGURES[role].some((figure) => figure.tile === tile),
       );
       expect(without, tile).toEqual([]);
     }
   });
 
-  it("list only tiles of their own section", () => {
-    for (const [id, section] of Object.entries(SECTIONS)) {
-      const { tiles, list, listTitle } = section as {
-        tiles: readonly string[];
-        list?: string;
-        listTitle?: string;
-      };
-      if (!list) continue;
-      expect(tiles, id).toContain(list);
+  it.each(APP_ROLES)(
+    "%s: every figure is a number the database gives the role, of a key and an amount it has",
+    (role) => {
+      for (const { label, tile, key, money } of ROLE_FIGURES[role]) {
+        expect(database.get(tile), `${label} (${tile})`).toContain(role);
+        if (key) expect(wordsOf(tile).keys).toHaveProperty(key);
+        if (money) expect(wordsOf(tile).amount).toBe("inr");
+      }
+    },
+  );
+
+  it("are of one number with parts, and named in full, where a section stands with its list", () => {
+    for (const id of DECIDES) {
+      const { tiles, listTitle } = sectionOf(id);
+      expect(tiles, id).toHaveLength(1);
+      expect(wordsOf(tiles[0]).keys, id).toBeDefined();
       expect(listTitle, id).toBeTruthy();
     }
   });
@@ -107,11 +133,11 @@ describe("the tiles of the home pages", () => {
 
   it("name a part of a unit, and a key they do not know, in words", () => {
     expect(keyWords("unit-alerts", "ai_studio:high")).toEqual({
-      label: "AI Studio, high",
+      label: "Kiganto AI, high",
       tone: "critical",
     });
     expect(keyWords("unit-brands", "agency:not_reviewed").label).toBe(
-      "Agency, not reviewed",
+      "Kiganto Agency, not reviewed",
     );
     expect(
       keyWords("dept-overdue", "social_media", {
@@ -122,7 +148,7 @@ describe("the tiles of the home pages", () => {
     // What every object has is not a word of ours (Q-10).
     expect(keyWords("unit-alerts", "constructor").label).toBe("constructor");
     expect(keyWords("unit-alerts", "agency:constructor").label).toBe(
-      "Agency, constructor",
+      "Kiganto Agency, constructor",
     );
     expect(keyWords("my-alerts", "valueOf").label).toBe("valueOf");
   });
@@ -186,14 +212,5 @@ describe("amounts and days", () => {
     expect(daysWaiting("2026-12-24T18:40:00Z", now)).toBe("since today");
     expect(daysWaiting("2026-12-24T18:20:00Z", now)).toBe("1 day");
     expect(daysWaiting("2026-12-12T10:00:00Z", now)).toBe("13 days");
-  });
-
-  it("end the week on Sunday night in India", () => {
-    const sunday = "2026-12-27T18:30:00.000Z";
-    for (const day of ["2026-12-21", "2026-12-24", "2026-12-27"])
-      expect(istWeekEnd(day).toISOString()).toBe(sunday);
-    expect(istWeekEnd("2026-12-28").toISOString()).toBe(
-      "2027-01-03T18:30:00.000Z",
-    );
   });
 });

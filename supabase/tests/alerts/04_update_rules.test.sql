@@ -3,7 +3,7 @@
 -- People: 10 Jai (manager 09), 09 Isha (Team Lead of social media, manager 03), 03 Chitra (agency unit
 -- head), 13 Meera (record made on 2 Mar for this test), 12 Lokesh (leaves), 01 Founder (no daily update).
 begin;
-select plan(33);
+select plan(36);
 -- This file is about the rules, not about today's defaults: it brings its own times.
 update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"19:00"'),
   ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
@@ -205,6 +205,25 @@ select pg_temp.run('daily_update_missing', '2027-03-15 14:31+00');
 select is((select detail from pg_temp.live(pg_temp.du(10, '2027-03-15'))),
           'Jai T. has not submitted the daily update for Mon 15 Mar (cut-off 20:00).',
           'daily_update_missing: raised after 20:00, and the text shows the settings time');
+
+-- Who owed it is who led the department when it was due (Tuesday 10:00 since above), as the page asks it. SEO got its Team Lead
+-- on Wednesday 7 April: before that nobody led it, or (the second time) Chitra did.
+set local session_replication_role = replica;
+update public.departments set lead_person_id = pg_temp.p(9), active = true where code = 'seo';
+insert into public.audit_log (at, actor_id, action, table_name, record_id, before, after)
+select '2027-04-07 09:00+05:30', pg_temp.p(2), 'update', 'departments', d.id, to_jsonb(d) || '{"lead_person_id": null}', to_jsonb(d) from public.departments d where d.code = 'seo';
+set local session_replication_role = origin;
+create function pg_temp.seo(d date) returns text language sql stable as $$
+  select 'weekly_summary_missing:' || pg_temp.dept('seo') || ':' || d $$;
+select pg_temp.run('weekly_summary_missing', '2027-04-07 05:00+00');
+select is(pg_temp.episodes(pg_temp.seo('2027-04-05')), 0, 'weekly_summary_missing: a Team Lead appointed after the due time owes nothing');
+select pg_temp.run('weekly_summary_missing', '2027-04-13 05:00+00');
+select matches((select right(owner_id::text, 2) || ' ' || detail from pg_temp.live(pg_temp.seo('2027-04-12'))), '^09 .*: the weekly summary from Isha', 'weekly_summary_missing: the next one is theirs');
+set local session_replication_role = replica;
+update public.audit_log a set before = a.before || jsonb_build_object('lead_person_id', pg_temp.p(3)) where a.table_name = 'departments' and a.at = '2027-04-07 09:00+05:30';
+set local session_replication_role = origin;
+select pg_temp.run('weekly_summary_missing', '2027-04-07 05:00+00');
+select matches((select right(owner_id::text, 2) || ' ' || detail from pg_temp.live(pg_temp.seo('2027-04-05'))), '^09 .*: the weekly summary from Chitra', 'weekly_summary_missing: one the Team Lead before them missed is still missing, and says whose it was');
 
 select * from finish();
 rollback;

@@ -10,6 +10,8 @@ import {
   formatKpiValue,
   type ScorecardChoice,
   targetText,
+  weightText,
+  weightTotal,
 } from "../_lib/model";
 import { CountingButton, TargetForm, WeightsForm } from "./KpiForms";
 import {
@@ -139,6 +141,7 @@ export async function TargetsTab({
                 or all are empty. New weights hold from today; finished periods
                 keep the old ones.
               </p>
+              <ShortWeights rows={list.rows} />
               <WeightsForm
                 key={list.key}
                 role={list.weights.role}
@@ -151,6 +154,29 @@ export async function TargetsTab({
         </>
       )}
     </div>
+  );
+}
+
+/** Weights that were set for a KPI that is on no scorecard any more leave the others short of 100. */
+export function ShortWeights({
+  rows,
+}: {
+  rows: readonly Pick<TargetsRow, "weight">[];
+}) {
+  const { hundredths, any } = weightTotal(
+    rows.map((row) => (row.weight === null ? null : String(row.weight))),
+  );
+  if (!any || hundredths === 10_000) return null;
+  return (
+    <p
+      role="note"
+      data-weights-short=""
+      className="border-status-attention max-w-2xl border-l-[3px] pl-3 text-sm"
+    >
+      These weights add up to {weightText(hundredths)}, not 100: a KPI that had
+      the rest is not on this scorecard any more. Set them again, so that they
+      add up to 100.
+    </p>
   );
 }
 

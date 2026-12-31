@@ -14,10 +14,12 @@ import {
 } from "react";
 import { noAccessHref } from "@/components/access/scope";
 import { parseDeepLink } from "@/lib/deeplink";
+import { forgetPlaces } from "@/lib/places";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
 import { closedRecord, loadThread, recordRef } from "./data";
 import { DeepLinkOpener } from "./DeepLinkOpener";
+import { clearUnsent } from "@/components/chats/unsent";
 import { clearAllDrafts, keepOnlyDraftsOf } from "./drafts";
 import { MiniWindowDock } from "./MiniWindowDock";
 import {
@@ -150,6 +152,8 @@ function dropDocks(personId: string | null): void {
 function forgetDevice(): void {
   dropDocks(null);
   clearAllDrafts();
+  clearUnsent();
+  forgetPlaces();
 }
 
 function readDock(personId: string): DockItem[] {

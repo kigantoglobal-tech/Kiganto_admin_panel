@@ -4,8 +4,10 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { importsAccess } from "@/app/(app)/admin/imports/_lib/access";
 import { readsAudit } from "@/app/(app)/admin/audit/_lib/access";
+import { connectsSheets } from "@/app/(app)/admin/google-sheets/_lib/sheets";
 import { integrationsAccess } from "@/app/(app)/admin/integrations/_lib/integrations";
 import { peopleRolesAccess } from "@/app/(app)/admin/people-roles/_lib/model";
+import { rolesAccess } from "@/app/(app)/admin/roles/_lib/roles";
 import { roleProfilesAccess } from "@/app/(app)/admin/role-profiles/_lib/profile";
 import { readsAdminConfig } from "@/app/(app)/admin/settings/_lib/settings";
 import { readsSyncRuns } from "@/app/(app)/admin/sync-runs/_lib/runs";
@@ -113,9 +115,11 @@ describe("who opens them", () => {
   const opens: Readonly<Record<string, (role: Role) => boolean>> = {
     "/admin/alert-rules": readsAdminConfig,
     "/admin/audit": readsAudit,
+    "/admin/google-sheets": connectsSheets,
     "/admin/imports": (role) => importsAccess(role) === "upload",
     "/admin/integrations": (role) => integrationsAccess(role) !== "none",
     "/admin/people-roles": (role) => peopleRolesAccess(role) !== "none",
+    "/admin/roles": rolesAccess,
     "/admin/role-profiles": (role) => roleProfilesAccess(role) !== "none",
     "/admin/settings": readsAdminConfig,
     "/admin/sync-runs": readsSyncRuns,
@@ -126,6 +130,7 @@ describe("who opens them", () => {
     "/agency/influencers": influencerAccess,
     "/agency/influencers/campaigns/new": filesCampaigns,
     "/agency/seo": seoAccess,
+    "/ai": projectsAccess,
     "/billing": (role) => billingAccess(role) !== "none",
     "/billing/new": (role) => billingAccess(role) === "write",
     "/blockers": handoffsAccess,

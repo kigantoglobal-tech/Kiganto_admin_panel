@@ -32,6 +32,9 @@ const asService = () => createClient(url, serviceKey, clientOptions);
 const objectUrl = (path: string) =>
   `${url.replace(/\/+$/, "")}/storage/v1/object/authenticated/attachments/${path.split("/").map(encodeURIComponent).join("/")}`;
 
+/** thread (a remark) or chat: the first part of the path, whose shape handler.ts has checked. */
+const kindOf = (path: string) => path.split("/")[0];
+
 Deno.serve((req) => {
   if (!url || !anonKey || !serviceKey) {
     console.error("[attachment-check] not configured: Supabase settings missing");
@@ -50,7 +53,7 @@ Deno.serve((req) => {
       const { data, error, status } = await asCaller
         .from("attachments")
         .select("name, mime, checked_mime")
-        .eq("record_type", "thread")
+        .eq("record_type", kindOf(path))
         .eq("storage_path", path)
         .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
         .maybeSingle();
@@ -77,7 +80,7 @@ Deno.serve((req) => {
       const { error, status } = await asService()
         .from("attachments")
         .update({ checked_mime: mime })
-        .eq("record_type", "thread")
+        .eq("record_type", kindOf(path))
         .eq("storage_path", path)
         .eq("mime", mime)
         .is("checked_mime", null)

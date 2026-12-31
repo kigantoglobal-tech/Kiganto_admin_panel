@@ -447,13 +447,14 @@ test.describe("remarks (P1-T10)", () => {
     await page.setViewportSize({ width: 1280, height: 420 });
     await page.goto("/brands");
     await badgesLoaded(page);
-    const filter = page.getByRole("searchbox", { name: "Filter brands" });
+    const filter = page.getByRole("searchbox", { name: "Search brands" });
     await filter.fill("o");
-    await page.evaluate(() => window.scrollTo(0, 80));
+    // The cards stand below the matrix: bring the badge in sight first, so the click itself does not scroll.
+    const badge = badgeOf(page, "brand", BRAND.demoFoods.id);
+    await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const scrollY = await page.evaluate(() => window.scrollY);
     const url = page.url();
 
-    const badge = badgeOf(page, "brand", BRAND.demoFoods.id);
     await badge.click();
     const chat = chatWindow(page, BRAND.demoFoods.name);
     await expect(chat).toBeVisible();
@@ -748,7 +749,9 @@ test.describe("remarks (P1-T10)", () => {
     await page.getByRole("button", { name: "Keep the dock as it is" }).click();
 
     // A client-side move to another page: the dock stays, and stays live.
+    // The brand is linked twice: in the matrix and on its card.
     await page
+      .getByRole("list", { name: "Brands", exact: true })
       .getByRole("link", { name: BRAND.demoFoods.name, exact: true })
       .click();
     await expect(page).toHaveURL(
@@ -784,7 +787,7 @@ test.describe("remarks (P1-T10)", () => {
       "no KPI is defined for the Business Head role in the seed",
     );
     const { context, page } = await as(browser, BHARAT);
-    await page.goto("/kpis");
+    await page.goto(`/kpis?person=${BHARAT.id}`);
     const tile = page.locator(`[data-kpi-tile="${bharatKpiCode}"]`);
     await expect(tile).toBeVisible();
     await tile.locator("[data-badge]").click();
@@ -807,8 +810,12 @@ test.describe("remarks (P1-T10)", () => {
       ),
     ).toBe(`kpi ${BHARAT.id} kpi:${bharatKpiCode}`);
 
-    await tile.getByRole("button", { expanded: false }).click();
-    await expect(tile.getByText("How it is measured")).toBeVisible();
+    await tile.locator('button[aria-haspopup="dialog"]').click();
+    const how = page.locator(`[data-kpi-window="${bharatKpiCode}"]`);
+    await expect(
+      how.getByRole("heading", { name: "How it is measured" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.goto("/");
@@ -899,6 +906,14 @@ test.describe("remarks (P1-T10)", () => {
       eshaKpiCode === "",
       "no KPI is defined for the Head of Sales role in the seed",
     );
+    // The instruction to her on Placeholder Fitness waits no more: she answered
+    // it (N6 does that too, but not when this test runs without it).
+    reply(ESHA, seeded.fitness, "N20 the numbers are sent");
+    expect(
+      localSql(`select status from public.threads where id = :'t'::uuid;`, {
+        t: seeded.fitness,
+      }),
+    ).toBe("answered");
     // What RLS shows Esha: one conversation per record (a KPI: per tile; a page: per page).
     const expected = sqlAs(
       ESHA,

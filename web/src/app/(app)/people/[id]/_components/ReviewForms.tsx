@@ -63,7 +63,7 @@ export function StartReviewsForm({
   const f = state.fields ?? {};
   return (
     <form action={action} className={FORM} aria-label="Start reviews">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <Field id="start-cycle" label="Period" error={f.cycle}>
           <FormSelect
             id="start-cycle"
@@ -160,7 +160,10 @@ export function ManageReviewForm({
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="was_reviewer" value={start.reviewer_id} />
       <input type="hidden" name="was_due" value={start.due_on} />
-      <div key={filled.round} className="grid gap-4 sm:grid-cols-2">
+      <div
+        key={filled.round}
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4"
+      >
         <Field id="manage-reviewer" label="Reviewer" error={f.reviewer_id}>
           <FormSelect
             id="manage-reviewer"

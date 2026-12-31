@@ -374,7 +374,9 @@ test.describe("F7: adding and editing a brand", () => {
     await add.getByLabel("Name (optional)").fill("E2E40 creatives");
     await add.getByLabel("Address").fill(LONG_URL);
     await add.getByRole("button", { name: "Add link" }).click();
-    const link = page.getByRole("link", { name: /E2E40 creatives/ });
+    const link = page
+      .getByRole("list", { name: /^Links of / })
+      .getByRole("link", { name: /E2E40 creatives/ });
     await expect(link).toBeVisible();
     await open(page, "Archive E2E40 creatives");
     await page.getByRole("button", { name: "Archive link" }).click();

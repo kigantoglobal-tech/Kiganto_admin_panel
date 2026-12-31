@@ -35,6 +35,7 @@ export function NoAccess({
   return (
     <section
       aria-labelledby="no-access-heading"
+      data-plain=""
       className={cn(
         "bg-card text-card-foreground mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-xl border p-6 text-center shadow-sm sm:p-8",
         className,

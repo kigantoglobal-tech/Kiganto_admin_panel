@@ -1,9 +1,10 @@
-import { ArrowLeftRight, Plus } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -13,8 +14,8 @@ import {
   type SearchParams,
 } from "@/app/(app)/decisions/_lib/registers";
 import {
-  BlockerHandoffNav,
   FilterLink,
+  WorkBar,
 } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import {
   HANDOFF_LIMIT,
@@ -50,6 +51,9 @@ function href(f: HandoffFilters) {
   return q ? `/handoffs?${q}` : "/handoffs";
 }
 
+const LEDE =
+  "Work one department asks of another, nearest agreed date first, with who acts next.";
+
 /**
  * /handoffs (docs/02 F9): cross-department handoffs, nearest agreed date
  * first, with who acts next. RLS decides every row; the Portal Admin gets
@@ -63,8 +67,8 @@ export default async function HandoffsPage({
   const me = await requireMe();
   if (!handoffsAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Handoffs</h1>
+      <Page>
+        <PageHead title="Handoffs" lede={LEDE} />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -75,7 +79,7 @@ export default async function HandoffsPage({
           Handoffs are work passed between departments. The Portal Admin looks
           after integrations, imports and access instead.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
   const params = await searchParams;
@@ -93,73 +97,77 @@ export default async function HandoffsPage({
     : new Map();
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Handoffs</h1>
-        <Link href="/handoffs/new" className={buttonVariants()}>
-          <Plus aria-hidden="true" />
-          Request handoff
-        </Link>
+    <Page>
+      <PageHead
+        above={<WorkBar role={me.role} current="/handoffs" />}
+        title="Handoffs"
+        lede={LEDE}
+        actions={
+          <Link href="/handoffs/new" className={buttonVariants()}>
+            Request handoff
+          </Link>
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <nav aria-label="Handoff status" className="flex flex-wrap gap-1">
+            {STATUSES.map((s) => (
+              <FilterLink
+                key={s.id}
+                href={href({ ...filters, status: s.id })}
+                active={filters.status === s.id}
+              >
+                {s.label}
+              </FilterLink>
+            ))}
+          </nav>
+          <nav aria-label="Handoff direction" className="flex flex-wrap gap-1">
+            {SIDES.map((s) => (
+              <FilterLink
+                key={s.id}
+                href={href({ ...filters, side: s.id })}
+                active={filters.side === s.id}
+              >
+                {s.label}
+              </FilterLink>
+            ))}
+          </nav>
+        </div>
+        {rows === null ? (
+          <ErrorState description="The handoffs could not be loaded. Nothing that was saved is lost. Try again in a moment." />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title="No handoffs here"
+            icon={ArrowLeftRight}
+            action={
+              <Link
+                href="/handoffs/new"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Request handoff
+              </Link>
+            }
+          >
+            When one department asks another for work, for example Ads asking
+            Studio for creatives, the request shows here until it is done.
+          </EmptyState>
+        ) : (
+          <>
+            {rows.length >= HANDOFF_LIMIT ? (
+              <p className="text-muted-foreground text-sm" role="status">
+                Showing the first {HANDOFF_LIMIT} handoffs. Narrow the filters
+                to see the rest.
+              </p>
+            ) : null}
+            <HandoffTable
+              rows={rows}
+              alerts={alerts}
+              today={today}
+              caption="Handoffs"
+            />
+          </>
+        )}
       </div>
-      <BlockerHandoffNav current="/handoffs" />
-      <div className="flex flex-col gap-2">
-        <nav aria-label="Handoff status" className="flex flex-wrap gap-2">
-          {STATUSES.map((s) => (
-            <FilterLink
-              key={s.id}
-              href={href({ ...filters, status: s.id })}
-              active={filters.status === s.id}
-            >
-              {s.label}
-            </FilterLink>
-          ))}
-        </nav>
-        <nav aria-label="Handoff direction" className="flex flex-wrap gap-2">
-          {SIDES.map((s) => (
-            <FilterLink
-              key={s.id}
-              href={href({ ...filters, side: s.id })}
-              active={filters.side === s.id}
-            >
-              {s.label}
-            </FilterLink>
-          ))}
-        </nav>
-      </div>
-      {rows === null ? (
-        <ErrorState description="The handoffs could not be loaded. Nothing that was saved is lost. Try again in a moment." />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="No handoffs here"
-          icon={ArrowLeftRight}
-          action={
-            <Link
-              href="/handoffs/new"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              Request handoff
-            </Link>
-          }
-        >
-          When one department asks another for work, for example Ads asking
-          Studio for creatives, the request shows here until it is done.
-        </EmptyState>
-      ) : (
-        <>
-          {rows.length >= HANDOFF_LIMIT ? (
-            <p className="text-muted-foreground text-sm" role="status">
-              Showing the first {HANDOFF_LIMIT} handoffs. Narrow the filters to
-              see the rest.
-            </p>
-          ) : null}
-          <HandoffTable
-            rows={rows}
-            alerts={alerts}
-            today={today}
-            caption="Handoffs"
-          />
-        </>
-      )}
-    </div>
+    </Page>
   );
 }

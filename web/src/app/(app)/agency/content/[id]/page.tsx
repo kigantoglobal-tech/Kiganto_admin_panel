@@ -1,3 +1,4 @@
+import { BackLink as BackToList } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
@@ -8,6 +9,8 @@ import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -18,9 +21,7 @@ import {
   BackLink,
   Facts,
   OutLink,
-  PageTitle,
   RightsUnknown,
-  Section,
 } from "../../influencers/_components/parts";
 import {
   CorrectForm,
@@ -70,20 +71,23 @@ const SUMMARY =
 
 function NotFound() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Post</h1>
+    <Page>
+      <PageHead title="Post" lede="One post of a brand's calendar." />
       <NoAccess
         title="This post is not available"
         actions={
-          <Link href={BASE} className={buttonVariants({ variant: "outline" })}>
+          <BackToList
+            href={BASE}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Back to the calendar
-          </Link>
+          </BackToList>
         }
       >
         It does not exist, or it is for a brand that is not shared with you. Ask
         your team lead if you need it.
       </NoAccess>
-    </div>
+    </Page>
   );
 }
 
@@ -287,7 +291,7 @@ export default async function PostPage({
   const publishes = write && post.status === "scheduled" && !late;
 
   return (
-    <div className="flex flex-col gap-8" data-post={post.id}>
+    <Page data-post={post.id}>
       {alerts.has(post.id) ? (
         <RecordAlerts
           recordType="content_item"
@@ -297,17 +301,19 @@ export default async function PostPage({
           pageKey="content"
         />
       ) : null}
-      <div className="flex flex-col gap-4">
-        <div>
-          <BackLink href={BASE}>Back to the calendar</BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{post.title}</PageTitle>
-            <StatusChip enumName="content_status" value={post.status} />
-            <PostNote post={post} now={new Date()} />
-            <PostBadge post={post} />
-            <AlertBadge label={post.title} count={alerts.get(post.id)} />
-          </div>
+      <PageHead
+        above={<BackLink href={BASE}>Back to the calendar</BackLink>}
+        title={post.title}
+        lede={`${enumLabel("content_format", post.format)} for ${brandText(post.brand_id, post.brand?.name ?? null)}, planned for ${formatDateTime(post.planned_publish_at)}.`}
+      >
+        <div className="group/badge flex flex-wrap items-center gap-2">
+          <StatusChip enumName="content_status" value={post.status} />
+          <PostNote post={post} now={new Date()} />
+          <PostBadge post={post} />
+          <AlertBadge label={post.title} count={alerts.get(post.id)} />
         </div>
+      </PageHead>
+      <Card>
         <Facts
           rows={[
             ["Brand", brandText(post.brand_id, post.brand?.name ?? null)],
@@ -333,7 +339,7 @@ export default async function PostPage({
             ],
           ]}
         />
-      </div>
+      </Card>
 
       {rights === null ? <RightsUnknown /> : null}
       {rights && !write && post.owner_id === me.person.id ? (
@@ -571,6 +577,6 @@ export default async function PostPage({
           )}
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

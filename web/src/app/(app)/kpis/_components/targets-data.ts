@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { istDateKey, toRupeesString } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { menuOrder } from "@/lib/units";
 import {
   type Cadence,
   measuredText,
@@ -92,6 +93,7 @@ export async function targetChoices(
       supabase
         .from("kpi_definitions")
         .select("role, department_code")
+        .eq("retired", false)
         .limit(500),
       supabase.from("departments").select("code, name"),
     ]);
@@ -114,7 +116,9 @@ export async function targetChoices(
     out.push(
       ...[...lists.values()].sort(
         (a, b) =>
-          b.group.localeCompare(a.group) || a.label.localeCompare(b.label),
+          b.group.localeCompare(a.group) ||
+          menuOrder(a.key.split(":")[2], b.key.split(":")[2]) ||
+          a.label.localeCompare(b.label),
       ),
     );
   }
@@ -152,11 +156,12 @@ export async function loadTargets(
     let query = supabase
       .from("kpi_definitions")
       .select("code, name, formula, unit, direction, cadence, active, weight")
-      .eq("role", role[1] as AppRole);
+      .eq("role", role[1] as AppRole)
+      .eq("retired", false);
     query = role[2]
       ? query.eq("department_code", role[2])
       : query.is("department_code", null);
-    const { data, error } = await query.order("code");
+    const { data, error } = await query.order("sort");
     if (error || !data) return null;
     rows = data.map((d) => ({
       ...d,

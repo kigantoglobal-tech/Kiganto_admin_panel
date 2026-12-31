@@ -10,9 +10,13 @@ import { navForRole } from "@/lib/nav";
 import { AppShell, isPaletteShortcut } from "./AppShell";
 import { stubMatchMedia } from "./testing";
 
-const address = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+const address = vi.hoisted(() => ({
+  path: "/",
+  search: "",
+  replace: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => address.path,
   useSearchParams: () => new URLSearchParams(address.search),
   useRouter: () => ({
     push: vi.fn(),
@@ -69,6 +73,45 @@ describe("AppShell", () => {
     ).toHaveAttribute("href", "#main");
   });
 
+  it("shows the way back above a record, inside the page, and none on a list", () => {
+    try {
+      address.path = "/tasks/KG-1091";
+      renderShell();
+      const way = within(screen.getByRole("main")).getByRole("navigation", {
+        name: "Breadcrumb",
+      });
+      expect(within(way).getByRole("link", { name: "Tasks" })).toHaveAttribute(
+        "href",
+        "/tasks",
+      );
+      expect(way).toHaveTextContent("KG-1091");
+      cleanup();
+      address.path = "/tasks";
+      renderShell();
+      expect(
+        screen.queryByRole("navigation", { name: "Breadcrumb" }),
+      ).toBeNull();
+    } finally {
+      address.path = "/";
+    }
+  });
+
+  it("goes through the top bar, then the menu, then the page with the keyboard", () => {
+    renderShell();
+    const order = [
+      screen.getByRole("link", { name: "Skip to content" }),
+      screen.getByRole("banner"),
+      screen.getByRole("navigation", { name: "Main" }),
+      screen.getByRole("main"),
+      screen.getByRole("navigation", { name: "Quick links" }),
+    ];
+    for (const [at, element] of order.slice(1).entries())
+      expect(
+        order[at].compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+  });
+
   it("opens the palette with Ctrl+K or ⌘K and with the Search button", async () => {
     renderShell();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -90,7 +133,7 @@ describe("AppShell", () => {
       renderShell();
       const dialog = await screen.findByRole("dialog", { name: "Search" });
       // Every page of this role, before anything is typed.
-      for (const page of ["Home", "Brands", "Tasks"])
+      for (const page of ["Overview", "Brands", "Tasks"])
         expect(
           within(dialog).getByRole("option", { name: new RegExp(page) }),
         ).toBeInTheDocument();
@@ -103,17 +146,13 @@ describe("AppShell", () => {
 
   it("names each control starting with the text it shows (WCAG 2.5.3)", () => {
     renderShell();
-    // One name for the home link on desktop, folded and mobile (WCAG 3.2.4),
-    // starting with the "K" that every one of them shows.
-    const homes = screen.getAllByRole("link", {
+    // One home link on every screen, in the top bar, starting with its "K".
+    const home = within(screen.getByRole("banner")).getByRole("link", {
       name: "K, Kiganto OS home",
     });
-    expect(homes).toHaveLength(2);
-    for (const home of homes) {
-      expect(home).toHaveAttribute("href", "/");
-      expect(home).not.toHaveAttribute("aria-label");
-      expect(home).toHaveTextContent("K, Kiganto OS home");
-    }
+    expect(home).toHaveAttribute("href", "/");
+    expect(home).not.toHaveAttribute("aria-label");
+    expect(home).toHaveTextContent("K, Kiganto OS home");
 
     const account = screen.getByRole("button", {
       name: "HT, account menu for Harish Test",

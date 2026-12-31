@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
+import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Td } from "@/components/data/Table";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
 import type {
@@ -18,19 +20,18 @@ import {
   OUTREACH_LABELS,
   outreachStage,
 } from "../_lib/model";
+import { inCampaigns, rating } from "../_lib/rank";
+import { LogOutreachButton } from "./OutreachWindow";
 import {
   brandAnchor,
   CampaignBadge,
   CampaignChip,
   CreatorBadge,
   LINK,
-  NUM,
   OutLink,
   pageAnchor,
   RightsText,
-  ROW,
   TableFrame,
-  TD,
   TextChip,
 } from "./parts";
 
@@ -38,9 +39,16 @@ const BASE = "/agency/influencers";
 
 export function CreatorTable({
   rows,
+  top,
+  about,
   remarks,
 }: {
+  /** In their order (rank.ts). */
   rows: CreatorRow[];
+  /** The best of each sector. */
+  top: ReadonlySet<string>;
+  /** What an outreach can be about; null: this person logs none. */
+  about: Option[] | "failed" | null;
   /** The person reads the Creators page's remarks. */
   remarks: boolean;
 }) {
@@ -50,21 +58,21 @@ export function CreatorTable({
       head={[
         "Creator",
         "Sector",
-        "Platform",
         "#Followers",
         "#Average views",
         "#Engagement",
         "#Campaigns you see",
         "Brands",
-        "#Score",
-        "Last contact",
+        "#Review",
+        "Outreach",
         ...(remarks ? ["[Remarks]"] : []),
       ]}
     >
       {rows.map((row) => {
+        const campaigns = inCampaigns(row.campaigns);
         const brands = [
           ...new Set(
-            row.campaigns
+            campaigns
               .map((c) => c.campaign?.brand?.name)
               .filter((name): name is string => Boolean(name)),
           ),
@@ -74,49 +82,67 @@ export function CreatorTable({
             key={row.id}
             data-creator={row.id}
             data-remark-anchor={pageAnchor(row.id)}
-            className={ROW}
           >
-            <td className={TD}>
-              <Link
-                href={`${BASE}/creators/${row.id}`}
-                className={`font-medium ${LINK}`}
-              >
-                {row.name}
-              </Link>{" "}
-              {row.status === "do_not_use" ? (
-                <TextChip tone="critical">Do not use</TextChip>
-              ) : null}
-              <span className="text-muted-foreground block text-xs">
-                {row.handle} · {row.city ?? "City not recorded"}
+            <Td>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Link
+                  href={`${BASE}/creators/${row.id}`}
+                  className={`font-medium wrap-anywhere ${LINK}`}
+                >
+                  {row.name}
+                </Link>{" "}
+                {row.status === "do_not_use" ? (
+                  <TextChip tone="critical">Do not use</TextChip>
+                ) : top.has(row.id) ? (
+                  <TextChip tone="ok">Top in sector</TextChip>
+                ) : rating(row) === null ? (
+                  <TextChip tone="neutral">Not rated</TextChip>
+                ) : null}
               </span>
-            </td>
-            <td className={TD}>{row.sector?.name ?? "Not recorded"}</td>
-            <td className={TD}>{enumLabel("social_platform", row.platform)}</td>
-            <td className={`${TD} ${NUM}`}>{countText(row.followers)}</td>
-            <td className={`${TD} ${NUM}`}>{countText(row.avg_views)}</td>
-            <td className={`${TD} ${NUM}`}>
+              <span className="text-muted-foreground block text-xs">
+                {row.handle} · {enumLabel("social_platform", row.platform)} ·{" "}
+                {row.city ?? "City not recorded"}
+              </span>
+            </Td>
+            <Td l="Sector">{row.sector?.name ?? "Not recorded"}</Td>
+            <Td l="Followers" num>
+              {countText(row.followers)}
+            </Td>
+            <Td l="Average views" num>
+              {countText(row.avg_views)}
+            </Td>
+            <Td l="Engagement" num>
               {row.engagement_rate === null
                 ? "Not recorded"
                 : `${row.engagement_rate}%`}
-            </td>
-            <td className={`${TD} ${NUM}`}>
-              {row.campaigns.length === 0 ? "None" : row.campaigns.length}
-            </td>
-            <td className={TD}>
-              {brands.length > 0 ? brands.join(", ") : "None"}
-            </td>
-            <td className={`${TD} ${NUM}`}>
+            </Td>
+            <Td l="Campaigns" num>
+              {campaigns.length === 0 ? "None" : campaigns.length}
+            </Td>
+            <Td l="Brands">{brands.length > 0 ? brands.join(", ") : "None"}</Td>
+            <Td l="Review" num className="whitespace-nowrap">
               {row.internal_score === null
                 ? "Not scored"
                 : `${row.internal_score} / 5`}
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
-              {formatDate(row.last_outreach_at, { missing: "Not contacted" })}
-            </td>
+            </Td>
+            <Td l="Outreach" className="whitespace-nowrap">
+              <span className="text-muted-foreground block text-xs">
+                {row.last_outreach_at
+                  ? `Last contact ${formatDate(row.last_outreach_at)}`
+                  : "Not contacted"}
+              </span>
+              {about ? (
+                <LogOutreachButton
+                  creatorId={row.id}
+                  name={row.name}
+                  about={about}
+                />
+              ) : null}
+            </Td>
             {remarks ? (
-              <td className={TD}>
+              <Td>
                 <CreatorBadge id={row.id} name={row.name} />
-              </td>
+              </Td>
             ) : null}
           </tr>
         );
@@ -195,8 +221,8 @@ export function OutreachTable({
       ]}
     >
       {rows.map((row) => (
-        <tr key={row.id} data-outreach={row.id} className={ROW}>
-          <td className={TD}>
+        <tr key={row.id} data-outreach={row.id}>
+          <Td>
             {row.creator ? (
               <Link
                 href={`${BASE}/creators/${row.creator.id}#creator-outreach`}
@@ -207,25 +233,25 @@ export function OutreachTable({
             ) : (
               "Creator hidden"
             )}
-          </td>
-          <td className={TD}>{aboutText(row)}</td>
-          <td className={`${TD} whitespace-nowrap`}>
+          </Td>
+          <Td l="About">{aboutText(row)}</Td>
+          <Td l="Contacted" className="whitespace-nowrap">
             {formatDate(row.at)}
             {row.channel
               ? `, ${enumLabel("contact_channel", row.channel).toLowerCase()}`
               : ""}
-          </td>
-          <td className={TD}>{row.by?.name ?? "Not recorded"}</td>
-          <td className={TD}>
+          </Td>
+          <Td l="By">{row.by?.name ?? "Not recorded"}</Td>
+          <Td l="Stage">
             <OutreachStageText row={row} today={today} />
-          </td>
-          <td className={TD}>{row.outcome ?? "None yet"}</td>
+          </Td>
+          <Td l="Outcome">{row.outcome ?? "None yet"}</Td>
           {remarks ? (
-            <td className={TD}>
+            <Td>
               {row.creator ? (
                 <CreatorBadge id={row.creator.id} name={row.creator.name} />
               ) : null}
-            </td>
+            </Td>
           ) : null}
         </tr>
       ))}
@@ -261,38 +287,39 @@ export function CampaignTable({ rows }: { rows: CampaignRow[] }) {
               row.brand_id,
               `influencer_campaign:${row.id}`,
             )}
-            className={ROW}
           >
-            <td className={TD}>
+            <Td>
               <Link
                 href={`${BASE}/campaigns/${row.id}`}
                 className={`font-medium ${LINK}`}
               >
                 {row.name}
               </Link>
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Brand">
               {brandText(row.brand_id, row.brand?.name ?? null)}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Status">
               <CampaignChip status={row.status} />
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
+            </Td>
+            <Td l="Starts" className="whitespace-nowrap">
               {formatDate(row.start_on, { missing: "Not set" })}
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
+            </Td>
+            <Td l="Ends" className="whitespace-nowrap">
               {formatDate(row.end_on, { missing: "Not set" })}
-            </td>
-            <td className={`${TD} ${NUM}`}>
+            </Td>
+            <Td l="Budget" num className="whitespace-nowrap">
               {formatRupees(row.budget, { missing: "Not set" })}
-            </td>
-            <td className={`${TD} ${NUM}`}>{active === 0 ? "None" : active}</td>
-            <td className={TD}>
+            </Td>
+            <Td l="Creators" num className="whitespace-nowrap">
+              {active === 0 ? "None" : active}
+            </Td>
+            <Td l="Owner">
               {row.owner?.name ?? (row.owner_id ? "Owner hidden" : "Not set")}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td>
               <CampaignBadge campaign={row} />
-            </td>
+            </Td>
           </tr>
         );
       })}
@@ -358,9 +385,8 @@ export function EntryTable({
               campaign.brand_id,
               `campaign_creator:${row.id}`,
             )}
-            className={ROW}
           >
-            <td className={TD}>
+            <Td>
               <Link
                 href={`${BASE}/campaigns/${campaign.id}/creators/${row.id}`}
                 className={`font-medium ${LINK}`}
@@ -373,27 +399,27 @@ export function EntryTable({
                   {enumLabel("social_platform", row.creator.platform)}
                 </span>
               ) : null}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Status">
               <StatusChip enumName="creator_status" value={row.status} />
-            </td>
-            <td className={TD}>{row.deliverables ?? "Not written yet"}</td>
-            <td className={`${TD} whitespace-nowrap`}>
+            </Td>
+            <Td l="Deliverables">{row.deliverables ?? "Not written yet"}</Td>
+            <Td l="Content due" className="whitespace-nowrap">
               <EntryDue entry={row} today={today} />
-            </td>
-            <td className={`${TD} ${NUM}`}>
+            </Td>
+            <Td l="Fee" num className="whitespace-nowrap">
               {formatRupees(row.fee, { missing: "Not agreed" })}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Usage rights">
               {needsRights(row.status) ? (
                 <RightsText until={row.usage_rights_until} today={today} />
               ) : (
                 "Not contracted"
               )}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td>
               <CampaignBadge campaign={campaign} entry={{ id: row.id, name }} />
-            </td>
+            </Td>
           </tr>
         );
       })}
@@ -439,39 +465,39 @@ export function RightsTable({
           </Link>
         );
         return (
-          <tr key={row.id} data-entry={row.id} className={ROW}>
-            {showCreator ? <td className={TD}>{open(name)}</td> : null}
-            <td className={TD}>
+          <tr key={row.id} data-entry={row.id}>
+            {showCreator ? <Td>{open(name)}</Td> : null}
+            <Td l="Campaign">
               {showCreator ? campaignName : open(campaignName)}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Brand">
               {campaign
                 ? brandText(campaign.brand_id, campaign.brand?.name ?? null)
                 : "Brand hidden"}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Status">
               <StatusChip enumName="creator_status" value={row.status} />
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Usage rights">
               {needsRights(row.status) ? (
                 <RightsText until={row.usage_rights_until} today={today} />
               ) : (
                 "Not contracted"
               )}
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td l="Agreement">
               <OutLink url={row.rights_doc_url} missing="Not linked">
                 Open the agreement
               </OutLink>
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td>
               {campaign ? (
                 <CampaignBadge
                   campaign={campaign}
                   entry={{ id: row.id, name }}
                 />
               ) : null}
-            </td>
+            </Td>
           </tr>
         );
       })}

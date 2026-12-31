@@ -1,49 +1,33 @@
 import { ErrorState } from "@/components/data/ErrorState";
+import { PageHead } from "@/components/data/Page";
 import { StatusChip } from "@/components/data/StatusChip";
 import { AlertStrip } from "@/components/alerts/AlertStrip";
 import { alertHref } from "@/components/home/model";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { formatDate } from "@/lib/format";
 import { isInternal } from "../_lib/brand";
-import type {
-  BrandAlert,
-  BrandHeaderData,
-  BrandRecord,
-} from "../_lib/brand-data";
+import type { BrandAlert, BrandRecord } from "../_lib/brand-data";
+import { monthName } from "../[slug]/_components/DeliverablesModel";
 import { HealthChips, InternalTag } from "./BrandParts";
 
-/** "Contract from … , renews …", or what is missing (G-10). Null when this person is not shown contracts. */
-export function contractText(
-  contracts: BrandHeaderData["contracts"],
-): string | null {
-  if (contracts === "hidden") return null;
-  if (contracts === null) return "Contract could not be loaded";
-  const [contract] = contracts;
-  if (!contract) return "No contract recorded";
-  const renewal = contract.renewal_on ?? contract.end_on;
-  return `Contract from ${formatDate(contract.start_on)}, ${
-    renewal ? `renews ${formatDate(renewal)}` : "no renewal date"
-  }${contracts.length > 1 ? ` (and ${contracts.length - 1} more)` : ""}`;
-}
-
 /**
- * The brand's header (docs/02 F7): health, Account Manager, services,
- * contract and renewal date, and the remark badge. It is the anchor a deep
- * link (?thread=) scrolls to and outlines (N2), on every tab.
+ * The top of a brand (docs/02 F7, prototype P:1311): its name, then in one
+ * line what it does, since when, who looks after it and how it stands; the
+ * status and the remark badge to the right. It is the anchor a deep link
+ * (?thread=) scrolls to and outlines (N2), on every tab.
  */
-export function BrandHeader({
-  brand,
-  data,
-}: {
-  brand: BrandRecord;
-  data: BrandHeaderData;
-}) {
-  const internal = isInternal(brand.kind);
-  const contract = internal ? null : contractText(data.contracts);
+export function BrandHeader({ brand }: { brand: BrandRecord }) {
+  const facts = [
+    brand.industry,
+    brand.city,
+    brand.client_since
+      ? `${isInternal(brand.kind) ? "since" : "client since"} ${monthName(`${brand.client_since.slice(0, 7)}-01`)}`
+      : null,
+    brand.manager ? `Account Manager ${brand.manager}` : "No Account Manager",
+  ].filter(Boolean);
   return (
     <header
-      className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
+      className="mb-2.5 flex min-w-0 flex-col rounded-xl"
       data-remark-anchor={keyId({
         recordType: "brand",
         recordId: brand.id,
@@ -51,42 +35,31 @@ export function BrandHeader({
         anchor: null,
       })}
     >
-      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-        <h1 className="text-2xl font-semibold">{brand.name}</h1>
-        <p className="text-muted-foreground text-sm">
-          {[
-            brand.industry,
-            brand.city,
-            brand.manager
-              ? `Account Manager ${brand.manager}`
-              : "No Account Manager",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p className="text-muted-foreground text-sm">
-          {data.services === null
-            ? "Services could not be loaded"
-            : data.services.length > 0
-              ? data.services.join(", ")
-              : "No services recorded"}
-        </p>
-        {contract ? (
-          <p className="text-muted-foreground text-sm" data-brand-contract="">
-            {contract}
-          </p>
-        ) : null}
-      </div>
-      <InternalTag kind={brand.kind} />
-      <HealthChips health={brand.health} updatedAt={brand.health_updated_at} />
-      <StatusChip enumName="brand_status" value={brand.status} />
-      <ThreadBadge
-        recordType="brand"
-        recordId={brand.id}
-        label={brand.name}
-        startPageKey="brands"
-        goTo={`/brands/${brand.slug}`}
-        className="opacity-100"
+      <PageHead
+        title={brand.name}
+        lede={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {facts.join(" · ")}
+            <HealthChips
+              health={brand.health}
+              updatedAt={brand.health_updated_at}
+            />
+          </span>
+        }
+        actions={
+          <>
+            <InternalTag kind={brand.kind} />
+            <StatusChip enumName="brand_status" value={brand.status} />
+            <ThreadBadge
+              recordType="brand"
+              recordId={brand.id}
+              label={brand.name}
+              startPageKey="brands"
+              goTo={`/brands/${brand.slug}`}
+              className="opacity-100"
+            />
+          </>
+        }
       />
     </header>
   );

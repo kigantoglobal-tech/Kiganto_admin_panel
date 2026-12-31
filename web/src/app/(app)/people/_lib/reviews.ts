@@ -2,6 +2,7 @@ import {
   type BreakdownPart,
   type KpiRow,
   measuredText,
+  tileText,
   NO_VALUE,
   stateOf,
   type Verdict,
@@ -335,7 +336,7 @@ export function kpiWords(kpi: ReviewKpi): {
       verdict: state === "hidden" ? null : verdictOf(row),
     };
   return {
-    value: measuredText(row.actual, row.unit, row.numerator, row.denominator),
+    value: tileText(row) ?? NO_VALUE[state],
     missing: false,
     note: state === "incomplete" || state === "failed" ? NO_VALUE[state] : null,
     verdict: verdictOf(row),

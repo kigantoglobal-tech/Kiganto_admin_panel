@@ -246,11 +246,13 @@ describe("/projects/[code] outside AI and Tech (S-6)", () => {
     await show("planned", WORKER);
     expect(forms()).toEqual([]);
     cleanup();
-    await show("planned", LEAD, null, { tech: true });
+    await show("planned", LEAD, null, { tech: true, unit: "Kiganto Tech" });
     expect(forms()).toEqual([]);
     expect(loadPeople).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("link", { name: /in AI and Tech$/ }),
+      screen.getByRole("link", {
+        name: /defects and releases in Kiganto Tech$/,
+      }),
     ).toHaveAttribute("href", "/tech/projects/PRJ-0001");
   });
 

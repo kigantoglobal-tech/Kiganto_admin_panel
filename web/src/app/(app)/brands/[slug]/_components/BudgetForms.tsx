@@ -76,7 +76,12 @@ function PlanFields({
 }) {
   const plan = filled.start;
   const id = plan.id ?? "new";
-  const [month, setMonth] = useState(plan.month?.slice(0, 7) ?? startMonth);
+  /**
+   * The month starts with a value, so the browser keeps it: a month typed
+   * before the page was ready would go back to that value without a word, and
+   * the plan would be saved for another month. Counts the plans added here.
+   */
+  const [added, setAdded] = useState(0);
   const [total, setTotal] = useState(
     plan.total === undefined ? "" : toRupeesString(plan.total),
   );
@@ -96,7 +101,7 @@ function PlanFields({
     if (next.saved && !plan.id)
       startTransition(() => {
         // Ready for the next month.
-        setMonth("");
+        setAdded((n) => n + 1);
         setTotal("");
         setRows(START);
       });
@@ -145,8 +150,10 @@ function PlanFields({
           type="month"
           name="month"
           required
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
+          key={added}
+          defaultValue={
+            added > 0 ? "" : (plan.month?.slice(0, 7) ?? startMonth)
+          }
           className={INPUT}
         />
       </Field>

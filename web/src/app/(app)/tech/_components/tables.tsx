@@ -3,104 +3,271 @@ import { dayText } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { OpenRow } from "@/components/data/OpenRow";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatRupees } from "@/lib/format";
 import type {
   Defect,
   Evaluation,
   Incident,
   Release,
-  TechProject,
+  RowRights,
+  TechProjectRow,
 } from "../_lib/data";
 import {
   DEFECT_LABEL,
   isOverdue,
+  projectStepLabel,
   restoreText,
   targetText,
+  techPlace,
 } from "../_lib/model";
 import {
-  CELL,
+  daysWaited,
+  LATE_AFTER_DAYS,
+  nextProjectStep,
+  sameProposal,
+  type Proposal,
+  type Values,
+  waitsForApproval,
+} from "../_lib/overview";
+import { moveProject } from "../actions";
+import { ApproveProposal } from "./ApproveProposal";
+import {
+  Head,
   LINK,
   projectHref,
   ProjectLink,
   RecordBadge,
-  Table,
+  ROW_ACTIONS,
 } from "./parts";
+import { StepButtons } from "./TechForm";
 
-/** The five lists of /tech. `scoped` leaves the project out: the page is about one. */
+/**
+ * The five lists of /ai and /tech; on a phone every row is a block. `scoped`
+ * leaves the project out: the page is about one.
+ */
 
+const MUTED = "text-muted-foreground block text-xs";
+
+/** What a project's row knows besides the project. */
+export interface ProjectRows {
+  rows: readonly TechProjectRow[];
+  alerts: ReadonlyMap<string, AlertBadgeCount>;
+  /** Null: could not be asked, so no buttons show. */
+  rights: ReadonlyMap<string, RowRights> | null;
+  proposals: ReadonlyMap<string, Proposal>;
+  /** Undefined: the person reads no values, so there is no column. Null: not loaded. */
+  values: Values | null | undefined;
+  today: string;
+}
+
+/** The value in words; one that is missing, hidden or not loaded says which (G-10). */
+function valueText(id: string, values: Values | null): string {
+  if (values === null) return "Not loaded";
+  if (!values.has(id)) return "Not shown";
+  return formatRupees(values.get(id), {
+    paise: "never",
+    missing: "No value recorded",
+  });
+}
+
+function approverText(row: TechProjectRow): string {
+  return (
+    row.approver?.name ??
+    (row.approver_id ? "someone you cannot see" : "no approver named")
+  );
+}
+
+/** "6 days · Arjun K.", red from the fifth day (P:1402). */
+function Waiting({ row, today }: { row: TechProjectRow; today: string }) {
+  if (!waitsForApproval(row))
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Not waiting</span>
+      </>
+    );
+  const days = daysWaited(row.waiting_since, today);
+  const words =
+    days === null
+      ? "Since when is not recorded"
+      : days === 0
+        ? "Since today"
+        : `${days} ${days === 1 ? "day" : "days"}`;
+  return (
+    <span
+      data-waiting-days={days ?? ""}
+      className={
+        days !== null && days >= LATE_AFTER_DAYS
+          ? "text-status-critical font-medium"
+          : undefined
+      }
+    >
+      {words} · {approverText(row)}
+    </span>
+  );
+}
+
+/** The projects (P:1402): what waits for approval on top, and the next step in the row. */
 export function ProjectTable({
   rows,
   alerts,
-}: {
-  rows: readonly TechProject[];
-  alerts: ReadonlyMap<string, AlertBadgeCount>;
-}) {
+  rights,
+  proposals,
+  values,
+  today,
+}: ProjectRows) {
   return (
-    <Table
-      label="AI and Tech projects"
-      head={[
-        "Project",
-        "Step",
-        "Health",
-        "Team",
-        "Brand",
-        "Owner",
-        "Target end",
-        "Documentation",
-        "Remarks",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr key={row.id} data-project-code={row.code} className="border-t">
-          <td className={CELL}>
-            <ProjectLink project={row} />
-          </td>
-          <td className={CELL}>
-            <StatusChip enumName="project_status" value={row.status} />
-            {row.status === "awaiting_approval" && row.approved_at ? (
-              <span className="text-muted-foreground"> approved, not sent</span>
-            ) : null}
-          </td>
-          <td className={CELL}>
-            {row.health ? (
-              <StatusChip enumName="health" value={row.health} />
-            ) : (
-              "not reviewed"
-            )}
-          </td>
-          <td className={CELL}>
-            {row.department?.name ?? row.unit?.name ?? "Not set"}
-          </td>
-          <td className={CELL}>
-            {brandText(row.brand_id, row.brand?.name ?? null)}
-          </td>
-          <td className={CELL}>{row.owner?.name ?? "Not set"}</td>
-          <td className={`${CELL} whitespace-nowrap`}>
-            {dayText(row.target_end_on)}
-          </td>
-          <td className={CELL}>
-            {row.docs_complete ? "Complete" : "Not confirmed"}
-          </td>
-          <td className={CELL}>
-            <span className="group/badge inline-flex items-center gap-1">
-              <ThreadBadge
-                recordType="project"
-                recordId={row.id}
-                label={`${row.code} · ${row.name}`}
-                startPageKey="tech"
-                goTo={projectHref(row.code)}
-              />
-              <AlertBadge label={row.code} count={alerts.get(row.id)} />
-            </span>
-          </td>
+    <Table label="Projects" stack>
+      <thead>
+        <tr>
+          <Th>ID</Th>
+          <Th>Brand</Th>
+          <Th>Project</Th>
+          <Th>Step</Th>
+          <Th>Waiting</Th>
+          <Th>Health</Th>
+          <Th>Target end</Th>
+          {values === undefined ? null : <Th num>Value</Th>}
+          <Th>
+            <span className="sr-only">Next step and remarks</span>
+          </Th>
         </tr>
-      ))}
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const href = projectHref(row.code);
+          const may = rights?.get(row.id);
+          const next = may?.edit ? nextProjectStep(row) : null;
+          const read = proposals.get(row.id);
+          const proposal = may?.decide && sameProposal(row, read) ? read : null;
+          const kind = enumLabel("project_kind", row.kind);
+          const brand = brandText(row.brand_id, row.brand?.name ?? null);
+          const owner = row.owner?.name ?? "Not set";
+          return (
+            <OpenRow key={row.id} data-project-code={row.code}>
+              <Td l="ID" className="whitespace-nowrap">
+                <Link
+                  href={href}
+                  data-open-row=""
+                  className={`font-medium tabular-nums ${LINK}`}
+                >
+                  {row.code}
+                </Link>
+              </Td>
+              <Td l="Brand">{brand}</Td>
+              <Td l="Project" className="sm:min-w-44">
+                {row.name}
+                <span className={MUTED}>
+                  {[
+                    kind,
+                    // The page is the branch: its one department has no need to be named again.
+                    row.department || row.unit ? null : "No team set",
+                    row.owner?.name ?? "No owner set",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <span className={MUTED}>
+                  Documentation{" "}
+                  {row.docs_complete ? "complete" : "not confirmed"}
+                </span>
+              </Td>
+              <Td l="Step">
+                <StatusChip enumName="project_status" value={row.status} />
+                {row.status === "awaiting_approval" && row.approved_at ? (
+                  <span className={MUTED}>approved, not sent</span>
+                ) : null}
+              </Td>
+              <Td l="Waiting">
+                <Waiting row={row} today={today} />
+              </Td>
+              <Td l="Health">
+                {row.health ? (
+                  <StatusChip enumName="health" value={row.health} />
+                ) : (
+                  "Not reviewed"
+                )}
+              </Td>
+              <Td l="Target end" className="whitespace-nowrap">
+                {dayText(row.target_end_on)}
+              </Td>
+              {values === undefined ? null : (
+                <Td l="Value" num>
+                  {valueText(row.id, values)}
+                </Td>
+              )}
+              <Td>
+                <div className={ROW_ACTIONS}>
+                  {row.status === "awaiting_approval" ? (
+                    <ApproveProposal
+                      id={row.id}
+                      code={row.code}
+                      href={`${href}#approval`}
+                      proposal={proposal}
+                      facts={[
+                        ["Kind", kind],
+                        ["Brand", brand],
+                        ["Owner", owner],
+                        ...(values === null
+                          ? [["Value", "Not loaded"] as const]
+                          : values?.has(row.id)
+                            ? [["Value", valueText(row.id, values)] as const]
+                            : []),
+                      ]}
+                      value={
+                        values === null
+                          ? "not_loaded"
+                          : values?.has(row.id)
+                            ? "shown"
+                            : "hidden"
+                      }
+                    />
+                  ) : null}
+                  {may?.decide && !proposal ? (
+                    <Link href={`${href}#approval`} className={LINK}>
+                      Decide on the proposal
+                    </Link>
+                  ) : null}
+                  {next ? (
+                    <StepButtons
+                      action={moveProject}
+                      label={`Move ${row.code}`}
+                      id={row.id}
+                      from={row.status}
+                      steps={[
+                        {
+                          to: next,
+                          label: projectStepLabel(row.status, next),
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <ThreadBadge
+                    recordType="project"
+                    recordId={row.id}
+                    label={`${row.code} · ${row.name}`}
+                    startPageKey={techPlace(row.unit?.code).key}
+                    goTo={href}
+                  />
+                  <AlertBadge label={row.code} count={alerts.get(row.id)} />
+                </div>
+              </Td>
+            </OpenRow>
+          );
+        })}
+      </tbody>
     </Table>
   );
 }
+
+/** A table is named apart from the section it stands in. */
+const listName = (name: string, scoped: boolean) =>
+  scoped ? `${name} of this project` : name;
 
 const projectHead = (scoped: boolean) => (scoped ? [] : ["Project"]);
 
@@ -114,55 +281,60 @@ export function DefectTable({
   scoped?: boolean;
 }) {
   return (
-    <Table
-      label="Defects"
-      head={[
-        "Defect",
-        ...projectHead(scoped),
-        "Severity",
-        "Status",
-        "Fixer",
-        "Reported",
-        "Fix by",
-        "Remarks",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr key={row.id} data-defect-id={row.id} className="border-t">
-          <td className={CELL}>
-            <Link href={`/tech/defects/${row.id}`} className={LINK}>
-              {row.title}
-            </Link>
-          </td>
-          {scoped ? null : (
-            <td className={CELL}>
-              <ProjectLink project={row.project} />
-            </td>
-          )}
-          <td className={CELL}>
-            <StatusChip enumName="severity" value={row.severity} />
-          </td>
-          <td className={CELL}>{DEFECT_LABEL[row.status]}</td>
-          <td className={CELL}>{row.owner?.name ?? "Nobody yet"}</td>
-          <td className={`${CELL} whitespace-nowrap`}>
-            {dayText(row.reported_on)}
-          </td>
-          <td className={`${CELL} whitespace-nowrap`}>
-            {dayText(row.due_on)}
-            {isOverdue(row, today) ? (
-              <span className="text-status-critical font-medium"> Overdue</span>
-            ) : null}
-          </td>
-          <td className={`${CELL} group/badge`}>
-            <RecordBadge
-              kind="defects"
-              id={row.id}
-              project={row.project}
-              label={row.title}
-            />
-          </td>
-        </tr>
-      ))}
+    <Table label={listName("Defects", scoped)} stack>
+      <Head
+        names={[
+          "Defect",
+          ...projectHead(scoped),
+          "Severity",
+          "Status",
+          "Fixer",
+          "Reported",
+          "Fix by",
+          "Remarks",
+        ]}
+      />
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} data-defect-id={row.id}>
+            <Td l="Defect">
+              <Link href={`/tech/defects/${row.id}`} className={LINK}>
+                {row.title}
+              </Link>
+            </Td>
+            {scoped ? null : (
+              <Td l="Project">
+                <ProjectLink project={row.project} />
+              </Td>
+            )}
+            <Td l="Severity">
+              <StatusChip enumName="severity" value={row.severity} />
+            </Td>
+            <Td l="Status">{DEFECT_LABEL[row.status]}</Td>
+            <Td l="Fixer">{row.owner?.name ?? "Nobody yet"}</Td>
+            <Td l="Reported" className="whitespace-nowrap">
+              {dayText(row.reported_on)}
+            </Td>
+            <Td l="Fix by" className="whitespace-nowrap">
+              {dayText(row.due_on)}
+              {isOverdue(row, today) ? (
+                <span className="text-status-critical font-medium">
+                  {" "}
+                  Overdue
+                </span>
+              ) : null}
+            </Td>
+            <Td className="group/badge">
+              <RecordBadge
+                kind="defects"
+                id={row.id}
+                project={row.project}
+                label={row.title}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
     </Table>
   );
 }
@@ -183,42 +355,44 @@ export function ReleaseTable({
   scoped?: boolean;
 }) {
   return (
-    <Table
-      label="Releases"
-      head={[
-        "Version",
-        ...projectHead(scoped),
-        "Released",
-        "Outcome",
-        "Remarks",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr key={row.id} data-release-id={row.id} className="border-t">
-          <td className={CELL}>
-            <Link href={`/tech/releases/${row.id}`} className={LINK}>
-              {row.version}
-            </Link>
-          </td>
-          {scoped ? null : (
-            <td className={CELL}>
-              <ProjectLink project={row.project} />
-            </td>
-          )}
-          <td className={`${CELL} whitespace-nowrap`}>
-            {formatDateTime(row.released_at)}
-          </td>
-          <td className={CELL}>{releaseOutcome(row)}</td>
-          <td className={`${CELL} group/badge`}>
-            <RecordBadge
-              kind="releases"
-              id={row.id}
-              project={row.project}
-              label={`Release ${row.version}`}
-            />
-          </td>
-        </tr>
-      ))}
+    <Table label={listName("Releases", scoped)} stack>
+      <Head
+        names={[
+          "Version",
+          ...projectHead(scoped),
+          "Released",
+          "Outcome",
+          "Remarks",
+        ]}
+      />
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} data-release-id={row.id}>
+            <Td l="Version">
+              <Link href={`/tech/releases/${row.id}`} className={LINK}>
+                {row.version}
+              </Link>
+            </Td>
+            {scoped ? null : (
+              <Td l="Project">
+                <ProjectLink project={row.project} />
+              </Td>
+            )}
+            <Td l="Released" className="whitespace-nowrap">
+              {formatDateTime(row.released_at)}
+            </Td>
+            <Td l="Outcome">{releaseOutcome(row)}</Td>
+            <Td className="group/badge">
+              <RecordBadge
+                kind="releases"
+                id={row.id}
+                project={row.project}
+                label={`Release ${row.version}`}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
     </Table>
   );
 }
@@ -235,48 +409,50 @@ export function IncidentTable({
   scoped?: boolean;
 }) {
   return (
-    <Table
-      label="Incidents"
-      head={[
-        "Started",
-        ...projectHead(scoped),
-        "Severity",
-        "Time to restore",
-        "Release",
-        "Cause",
-        "Remarks",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr key={row.id} data-incident-id={row.id} className="border-t">
-          <td className={`${CELL} whitespace-nowrap`}>
-            <Link href={`/tech/incidents/${row.id}`} className={LINK}>
-              {formatDateTime(row.started_at)}
-            </Link>
-          </td>
-          {scoped ? null : (
-            <td className={CELL}>
-              <ProjectLink project={row.project} />
-            </td>
-          )}
-          <td className={CELL}>
-            <StatusChip enumName="severity" value={row.severity} />
-          </td>
-          <td className={CELL}>
-            {restoreText(row.started_at, row.restored_at)}
-          </td>
-          <td className={CELL}>{row.release?.version ?? "None named"}</td>
-          <td className={CELL}>{row.cause ?? "Not recorded"}</td>
-          <td className={`${CELL} group/badge`}>
-            <RecordBadge
-              kind="incidents"
-              id={row.id}
-              project={row.project}
-              label={incidentName(row)}
-            />
-          </td>
-        </tr>
-      ))}
+    <Table label={listName("Incidents", scoped)} stack>
+      <Head
+        names={[
+          "Started",
+          ...projectHead(scoped),
+          "Severity",
+          "Time to restore",
+          "Release",
+          "Cause",
+          "Remarks",
+        ]}
+      />
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} data-incident-id={row.id}>
+            <Td l="Started" className="whitespace-nowrap">
+              <Link href={`/tech/incidents/${row.id}`} className={LINK}>
+                {formatDateTime(row.started_at)}
+              </Link>
+            </Td>
+            {scoped ? null : (
+              <Td l="Project">
+                <ProjectLink project={row.project} />
+              </Td>
+            )}
+            <Td l="Severity">
+              <StatusChip enumName="severity" value={row.severity} />
+            </Td>
+            <Td l="Time to restore">
+              {restoreText(row.started_at, row.restored_at)}
+            </Td>
+            <Td l="Release">{row.release?.version ?? "None named"}</Td>
+            <Td l="Cause">{row.cause ?? "Not recorded"}</Td>
+            <Td className="group/badge">
+              <RecordBadge
+                kind="incidents"
+                id={row.id}
+                project={row.project}
+                label={incidentName(row)}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
     </Table>
   );
 }
@@ -291,48 +467,54 @@ export function EvaluationTable({
   label?: string;
 }) {
   return (
-    <Table
-      label={label}
-      head={[
-        "Metric",
-        ...projectHead(scoped),
-        "Result",
-        "Target",
-        "Against the target",
-        "Release",
-        "Run",
-        "Remarks",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr key={row.id} data-evaluation-id={row.id} className="border-t">
-          <td className={CELL}>
-            <Link href={`/tech/evaluations/${row.id}`} className={LINK}>
-              {row.metric}
-            </Link>
-          </td>
-          {scoped ? null : (
-            <td className={CELL}>
-              <ProjectLink project={row.project} />
-            </td>
-          )}
-          <td className={`${CELL} tabular-nums`}>{row.value}</td>
-          <td className={`${CELL} tabular-nums`}>{row.target ?? "Not set"}</td>
-          <td className={CELL}>{targetText(row.value, row.target)}</td>
-          <td className={CELL}>{row.release?.version ?? "None named"}</td>
-          <td className={`${CELL} whitespace-nowrap`}>
-            {formatDateTime(row.run_at)}
-          </td>
-          <td className={`${CELL} group/badge`}>
-            <RecordBadge
-              kind="evaluations"
-              id={row.id}
-              project={row.project}
-              label={`Evaluation of ${row.metric}`}
-            />
-          </td>
-        </tr>
-      ))}
+    <Table label={label} stack>
+      <Head
+        names={[
+          "Metric",
+          ...projectHead(scoped),
+          "Result",
+          "Target",
+          "Against the target",
+          "Release",
+          "Run",
+          "Remarks",
+        ]}
+      />
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} data-evaluation-id={row.id}>
+            <Td l="Metric">
+              <Link href={`/tech/evaluations/${row.id}`} className={LINK}>
+                {row.metric}
+              </Link>
+            </Td>
+            {scoped ? null : (
+              <Td l="Project">
+                <ProjectLink project={row.project} />
+              </Td>
+            )}
+            <Td l="Result" className="tabular-nums">
+              {row.value}
+            </Td>
+            <Td l="Target" className="tabular-nums">
+              {row.target ?? "Not set"}
+            </Td>
+            <Td l="Against the target">{targetText(row.value, row.target)}</Td>
+            <Td l="Release">{row.release?.version ?? "None named"}</Td>
+            <Td l="Run" className="whitespace-nowrap">
+              {formatDateTime(row.run_at)}
+            </Td>
+            <Td className="group/badge">
+              <RecordBadge
+                kind="evaluations"
+                id={row.id}
+                project={row.project}
+                label={`Evaluation of ${row.metric}`}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
     </Table>
   );
 }

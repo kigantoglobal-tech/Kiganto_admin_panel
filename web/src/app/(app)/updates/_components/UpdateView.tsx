@@ -40,7 +40,7 @@ export function UpdateView({
   return (
     <section
       aria-labelledby={`update-${update.id}`}
-      className="group/badge bg-card flex flex-col gap-4 rounded-xl border p-4"
+      className="group/badge bg-card flex flex-col gap-4 rounded-xl border p-5"
       data-remark-anchor={keyId({
         recordType: "daily_update",
         recordId: update.id,

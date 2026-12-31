@@ -1,7 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import type { HomeRecord, SectionAnswer } from "./data";
+import {
+  type HomeRecord,
+  readTogether,
+  type SectionAnswer,
+  TILES_AT_ONCE,
+} from "./data";
+import { ROLE_SECTIONS, sectionOf, type TileId } from "./tiles";
 
 const requireMe = vi.fn();
 const rpc = vi.fn();
@@ -14,11 +20,6 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     <button type="button" data-badge={`${p.recordType}:${p.recordId}`} />
   ),
 }));
-vi.mock("@/components/threads/KpiRemarkButton", () => ({
-  KpiRemarkButton: (p: { ownerId: string; code: string }) => (
-    <button type="button" data-kpi-badge={`${p.code}:${p.ownerId}`} />
-  ),
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
   notFound: () => {
@@ -27,8 +28,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { TileSection } = await import("./TileSection");
-const { Departments } = await import("./Departments");
-const { UnitGrid } = await import("./UnitGrid");
+const { BranchNumbers, DepartmentNumbers, QuietSection } =
+  await import("./MoreForYou");
+const { UnitCards } = await import("./UnitCards");
 const { default: HomeRecordsPage } =
   await import("@/app/(app)/home/[tile]/page");
 
@@ -69,8 +71,73 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("a section", () => {
-  it("asks once and shows each part with its list, the money, what is missing and the longest wait", async () => {
+describe("a section in full: what waits for my decision", () => {
+  it("asks once, and shows only the kinds that wait, a new kind too, with the first records", async () => {
+    says(
+      answer({
+        tiles: {
+          approvals: { ...num(3), keys: { sow: num(2), brand_new: num(1) } },
+        },
+        rows: [
+          record({ key: "sow", at: "2026-12-12T06:30:00Z", who: "Dev S." }),
+          record({ id: "o2", key: "brand_new", label: null }),
+        ],
+      }),
+    );
+    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("home_section", {
+      p_tiles: ["approvals"],
+      p_list: "approvals",
+      p_key: undefined,
+      p_rows: 5,
+    });
+    expect(
+      [...document.querySelectorAll("[data-count]")].map((el) =>
+        el.getAttribute("data-count"),
+      ),
+    ).toEqual(["approvals:sow", "approvals:brand_new"]);
+    const rows = within(
+      screen.getByRole("list", {
+        name: "Waiting for my decision: waiting longest",
+      }),
+    ).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("From Dev S.");
+    expect(rows[0].querySelector("[data-badge]")).toHaveAttribute(
+      "data-badge",
+      "opportunity:o1",
+    );
+    expect(rows[1]).toHaveTextContent("Opportunity");
+  });
+
+  it("says that nothing waits, and is left out for people who seldom have any and for other roles", async () => {
+    says(answer({ tiles: { approvals: { ...num(0), keys: {} } } }));
+    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
+    expect(
+      screen.getByText("Nothing waits for your decision."),
+    ).toBeInTheDocument();
+    cleanup();
+    render(<>{await TileSection({ ctx, id: "approvals-some" })}</>);
+    expect(document.querySelector("[data-home-section]")).toBeNull();
+    says(answer({}));
+    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
+    expect(document.querySelector("[data-home-section]")).toBeNull();
+  });
+
+  it("says it could not be loaded, without a number (G-10)", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
+    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
+    expect(
+      screen.getByText(
+        "These numbers could not be loaded. Try again in a moment.",
+      ),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-count]")).toBeNull();
+  });
+});
+
+describe("a line of More for you", () => {
+  it("has the parts that are not 0, the money, what is missing and the longest wait", async () => {
     says(
       answer({
         tiles: {
@@ -86,69 +153,24 @@ describe("a section", () => {
             },
           },
         },
-        rows: [
-          record({ key: "c1", at: "2026-12-12T06:30:00Z", amount: 5_00 }),
-          record({ id: "o2", key: "proposal", missing: true, label: null }),
-        ],
       }),
     );
-    render(await TileSection({ ctx, id: "pipeline" }));
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc).toHaveBeenCalledWith("home_section", {
+    render(await QuietSection({ ctx, id: "pipeline" }));
+    // No list: only the numbers are asked for.
+    expect(rpc.mock.calls[0][1]).toMatchObject({
       p_tiles: ["pipeline"],
-      p_list: "pipeline",
-      p_key: undefined,
-      p_rows: 5,
+      p_list: undefined,
     });
     const c1 = tile("pipeline:c1")!;
     expect(c1).toHaveAttribute("href", "/home/pipeline?key=c1");
     expect(c1).toHaveAttribute("data-value", "3");
     expect(c1).toHaveTextContent(
-      "₹90L a month, 1 without an amount, longest 12 days",
+      "3 C1 (₹90L a month, 1 without an amount, longest 12 days)",
     );
-    // A stage nobody is in is a real 0, with its list.
-    expect(tile("pipeline:lead")).toHaveAttribute("data-value", "0");
-    const rows = within(
-      screen.getByRole("list", { name: /Pipeline by stage/ }),
-    ).getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("₹5");
-    expect(rows[0].querySelector("[data-badge]")).toHaveAttribute(
-      "data-badge",
-      "opportunity:o1",
-    );
-    expect(rows[1]).toHaveTextContent("No expected value");
-    expect(rows[1]).toHaveTextContent("Opportunity");
+    expect(tile("pipeline:lead")).toBeNull();
   });
 
-  it("says it could not be loaded, without a number (G-10)", async () => {
-    rpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
-    render(await TileSection({ ctx, id: "pipeline" }));
-    expect(
-      screen.getByText(
-        "These numbers could not be loaded. Try again in a moment.",
-      ),
-    ).toBeInTheDocument();
-    expect(document.querySelector("[data-count]")).toBeNull();
-  });
-
-  it("is left out when the database answers none of its tiles: another role's, or a module without data", async () => {
-    says(answer({}));
-    render(<>{await TileSection({ ctx, id: "reports" })}</>);
-    expect(document.querySelector("[data-home-section]")).toBeNull();
-  });
-
-  it("says in words that nothing waits, and is left out for people who seldom have any", async () => {
-    says(answer({ tiles: { approvals: { ...num(0), keys: {} } } }));
-    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
-    expect(
-      screen.getByText("Nothing waits for your decision."),
-    ).toBeInTheDocument();
-    cleanup();
-    render(<>{await TileSection({ ctx, id: "approvals-some" })}</>);
-    expect(document.querySelector("[data-home-section]")).toBeNull();
-  });
-
-  it("puts plain numbers in one row and parted ones under their name", async () => {
+  it("keeps plain numbers together, also a 0, and gives a number with parts its own line", async () => {
     says(
       answer({
         tiles: {
@@ -159,70 +181,65 @@ describe("a section", () => {
         },
       }),
     );
-    render(await TileSection({ ctx, id: "sales-waiting" }));
+    render(await QuietSection({ ctx, id: "sales-waiting" }));
     const plain = screen.getByRole("group", { name: "Waiting in sales" });
     expect(
       within(plain)
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
     ).toEqual(["/home/leads-unrouted", "/home/calls-unowned"]);
-    expect(
-      screen.getByRole("heading", {
-        level: 3,
-        name: "Invoices to send this month",
-      }),
-    ).toBeInTheDocument();
+    expect(tile("calls-unowned")).toHaveAttribute("data-value", "0");
     expect(tile("invoices-to-send:late")).toHaveAttribute("data-value", "1");
-    expect(screen.getByText("None.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "SOWs not signed" }),
+    ).toHaveTextContent("None.");
   });
 
-  it("shows only the kinds of decisions that wait, a new kind too", async () => {
-    says(
-      answer({
-        tiles: {
-          approvals: { ...num(3), keys: { sow: num(2), brand_new: num(1) } },
-        },
-      }),
-    );
-    render(<>{await TileSection({ ctx, id: "approvals" })}</>);
+  it("is left out when it is another role's, and says when it could not be loaded", async () => {
+    says(answer({}));
+    render(<>{await QuietSection({ ctx, id: "reports" })}</>);
+    expect(document.querySelector("[data-home-section]")).toBeNull();
+    rpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
+    render(<>{await QuietSection({ ctx, id: "reports" })}</>);
     expect(
-      [...document.querySelectorAll("[data-count]")].map((el) =>
-        el.getAttribute("data-count"),
-      ),
-    ).toEqual(["approvals:sow", "approvals:brand_new"]);
-  });
-
-  it("says that ad accounts were not read, beside the ones that were", async () => {
-    says(
-      answer({
-        tiles: {
-          "ad-spend": {
-            ...num(2, { missing: 1 }),
-            keys: { over: num(1, { amount: 104 }), not_read: num(1) },
-          },
-        },
-        rows: [
-          record({
-            type: "ad_account",
-            id: "a",
-            key: "not_read",
-            missing: true,
-            label: "Demo ads",
-            path: "/agency/ads/a",
-          }),
-        ],
-      }),
-    );
-    render(await TileSection({ ctx, id: "ad-spend" }));
-    expect(
-      screen.getByRole("link", { name: "1 Not read in the last 3 hours" }),
-    ).toHaveAttribute("href", "/home/ad-spend?key=not_read");
-    expect(tile("ad-spend:over")).not.toHaveTextContent("₹");
+      screen.getByRole("group", { name: "Client reports due" }),
+    ).toHaveTextContent("could not be loaded");
   });
 });
 
-describe("the departments side by side", () => {
-  it("shows the same numbers for each, a real 0 for one without work", async () => {
+describe("side by side", () => {
+  it("lines read together are one call for each 20 numbers; only the lines of a failed call say so", async () => {
+    const all = [
+      ...ROLE_SECTIONS.digital_marketing_head.flatMap(
+        (id) => sectionOf(id).tiles,
+      ),
+    ];
+    const first = [...new Set(all)].slice(0, 20);
+    rpc.mockImplementation(async (_: string, args: { p_tiles: TileId[] }) =>
+      args.p_tiles[0] === first[0]
+        ? {
+            data: answer({
+              tiles: Object.fromEntries(
+                args.p_tiles.map((id) => [id, { ...num(1), keys: {} }]),
+              ),
+            }),
+            error: null,
+          }
+        : { data: null, error: { message: "timeout" } },
+    );
+    const read = readTogether(all);
+    expect((await read([first[0]]))?.tiles[first[0]]?.n).toBe(1);
+    expect((await read([first[1], first[2]]))?.tiles).toHaveProperty(first[2]);
+    expect(rpc).toHaveBeenCalledTimes(
+      Math.ceil(new Set(all).size / TILES_AT_ONCE),
+    );
+    // One number of it was not read.
+    expect(await readTogether([...first, "x" as TileId])(["x" as TileId])).toBe(
+      null,
+    );
+  });
+
+  it("the departments have the same numbers, a real 0 for one without work", async () => {
     says(
       answer({
         tiles: {
@@ -236,60 +253,24 @@ describe("the departments side by side", () => {
         ],
       }),
     );
-    render(await Departments({ title: "Agency departments" }));
+    render(await DepartmentNumbers());
     expect(tile("dept-overdue:seo")).toHaveAttribute("data-value", "2");
     expect(tile("dept-overdue:influencer")).toHaveAttribute("data-value", "0");
     // Not answered is not 0.
-    expect(tile("dept-handoffs:seo")).toHaveTextContent("Not loaded");
+    expect(tile("dept-handoffs:seo")).toBeNull();
+    expect(screen.getAllByText("Not loaded")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Scorecard of SEO" }),
     ).toHaveAttribute("href", "/kpis?department=d1");
   });
-});
 
-describe("the four units", () => {
-  const unit = (code: string, name: string) => ({
-    id: `id-${code}`,
-    code,
-    name,
-    tagline: null,
-  });
-  const units = [
-    unit("agency", "Kiganto Agency"),
-    unit("studio", "Kiganto Studio"),
-    unit("ai_studio", "Kiganto AI Studio"),
-    unit("tech", "Kiganto Tech"),
-  ];
-  const kpi = {
-    code: "BH-01",
-    name: "Business-unit delivery",
-    formula: "",
-    unit: "pct",
-    direction: "up",
-    cadence: "week",
-    measurement_id: "m",
-    actual: 75,
-    numerator: 3,
-    denominator: 4,
-    data_complete: true,
-    breakdown: null,
-    hidden: false,
-    active: false,
-    target: null,
-    past: [],
-    running: true,
-  };
-  const both = (section: unknown, kpis: unknown) =>
-    rpc.mockImplementation(async (name: string) =>
-      name === "home_section"
-        ? { data: section, error: null }
-        : { data: kpis, error: null },
-    );
-
-  it("are four like cards: KPIs, brands by health, alerts by severity, pipeline and fees", async () => {
-    both(
+  it("the branches have alerts by severity, brands by health and the money, and what is outside them", async () => {
+    says(
       answer({
-        units,
+        units: [
+          { id: "id-agency", code: "agency", name: "Kiganto Agency" },
+          { id: "id-studio", code: "studio", name: "Kiganto Studio" },
+        ],
         tiles: {
           "unit-overdue": {
             ...num(5),
@@ -313,82 +294,66 @@ describe("the four units", () => {
           },
         },
       }),
-      [
-        {
-          scope: "unit",
-          scope_code: "agency",
-          scope_id: "id-agency",
-          code: "BH-01",
-          name: "Business-unit delivery",
-          kpi,
-        },
-        {
-          scope: "unit",
-          scope_code: "studio",
-          scope_id: "id-studio",
-          code: "BH-01",
-          name: "Business-unit delivery",
-          kpi: null,
-        },
-      ],
     );
-    render(<>{await UnitGrid({ ctx: { ...ctx, me: meFor("founder") } })}</>);
-    expect(rpc).toHaveBeenCalledTimes(2);
-    const cards = within(screen.getByRole("list", { name: "Business units" }))
-      .getAllByRole("listitem")
-      .filter((li) => li.hasAttribute("data-unit"));
-    expect(cards.map((c) => c.getAttribute("data-unit"))).toEqual([
-      "agency",
-      "studio",
-      "ai_studio",
-      "tech",
-    ]);
+    render(<>{await BranchNumbers({ ctx })}</>);
+    const cell = (key: string) => tile(key)!.closest("td");
     expect(tile("unit-alerts:agency")).toHaveAttribute("data-value", "3");
-    expect(tile("unit-alerts:agency")).toHaveTextContent(
-      "0 critical, 1 high, 0 medium, 2 low",
+    expect(cell("unit-alerts:agency")).toHaveTextContent("31 high, 2 low");
+    expect(cell("unit-brands:agency")).toHaveTextContent(
+      "31 red, 2 not reviewed",
     );
-    expect(tile("unit-brands:agency")).toHaveTextContent(
-      "1 red, 2 not reviewed",
-    );
-    expect(tile("unit-pipeline:agency")).toHaveTextContent(
+    expect(cell("unit-pipeline:agency")).toHaveTextContent(
       "₹2.5L a month, 1 without an amount",
     );
-    expect(tile("unit-revenue:agency")).toHaveAttribute(
-      "href",
-      "/home/unit-revenue?key=agency",
-    );
-    expect(tile("unit-revenue:studio")).toHaveTextContent(
+    expect(cell("unit-revenue:studio")).toHaveTextContent(
       "no monthly fee of its own",
     );
-    expect(tile("unit-overdue:tech")).toHaveAttribute("data-value", "0");
+    expect(tile("unit-overdue:studio")).toHaveAttribute("data-value", "0");
     expect(tile("unit-overdue:other")).toHaveAttribute("data-value", "1");
-    const delivery = document.querySelector('[data-unit-kpi="agency:BH-01"]')!;
-    expect(delivery).toHaveTextContent("75%");
-    expect(delivery).toHaveTextContent("Tracking only, still running");
-    expect(within(delivery as HTMLElement).getByRole("link")).toHaveAttribute(
-      "href",
-      "/kpis/BH-01/unit/id-agency",
-    );
-    expect(delivery.querySelector("[data-kpi-badge]")).not.toBeNull();
     expect(
-      document.querySelector('[data-unit-kpi="studio:BH-01"]'),
-    ).toHaveTextContent("Not measured yet");
-    for (const card of cards)
-      expect(card.querySelector('[data-badge="page:null"]')).not.toBeNull();
+      screen.getByRole("link", { name: "Scorecard of Kiganto Agency" }),
+    ).toHaveAttribute("href", "/kpis?unit=id-agency");
+  });
+});
+
+describe("the branch cards", () => {
+  const card = async (unit: object) => {
+    says(
+      answer({
+        units: [{ id: "u", code: "studio", name: "Kiganto Studio" }],
+        tiles: {
+          "unit-people": { ...num(0), keys: {} },
+          "unit-revenue": { ...num(1), keys: { studio: num(1, unit) } },
+          "unit-overdue": { ...num(0), keys: {} },
+        },
+      }),
+    );
+    render(<>{await UnitCards()}</>);
+    return screen.getByRole("listitem");
+  };
+
+  it("say what is not known: a fee without an amount, a number that was not answered", async () => {
+    expect(await card({ missing: 1 })).toHaveTextContent("Fees not recorded");
+    // Not answered: no 0.
+    expect(tile("unit-brands:studio")).toHaveTextContent("brands not loaded");
+    cleanup();
+    expect(await card({ amount: 500000_00, missing: 2 })).toHaveTextContent(
+      "₹5L / month",
+    );
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "2 fees without an amount",
+    );
   });
 
-  it("say what could not be read, and are left out for another role", async () => {
-    rpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
-    render(<>{await UnitGrid({ ctx })}</>);
-    expect(
-      screen.getByText(
-        "The unit numbers could not be loaded. Try again in a moment.",
-      ),
-    ).toBeInTheDocument();
-    cleanup();
-    both(answer({}), []);
-    render(<>{await UnitGrid({ ctx })}</>);
+  it("are left out for another role, and say when they could not be read", async () => {
+    says(answer({}));
+    render(<>{await UnitCards()}</>);
     expect(screen.queryByText("Business units")).toBeNull();
+    rpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
+    render(<>{await UnitCards()}</>);
+    expect(
+      screen.getByText(/^The numbers of the branches could not be loaded/),
+    ).toBeInTheDocument();
   });
 });
 

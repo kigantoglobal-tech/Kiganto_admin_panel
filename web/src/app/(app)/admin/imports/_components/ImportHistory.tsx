@@ -1,5 +1,6 @@
 "use client";
 
+import { Chip } from "@/components/data/Chip";
 import { ChevronDown, ChevronUp, Play, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
@@ -100,11 +101,7 @@ export function ImportHistory({
     return (
       <span className="inline-flex flex-wrap items-center gap-1.5">
         <StatusChip enumName="import_status" value={row.status} />
-        {stalled ? (
-          <span className="text-status-attention border-status-attention/40 bg-card inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium">
-            Stalled
-          </span>
-        ) : null}
+        {stalled ? <Chip tone="attention">Stalled</Chip> : null}
       </span>
     );
   }

@@ -3,10 +3,11 @@ import {
   brandText,
   projectValueAccess,
   projectValueColumn,
+  recurringAccess,
   tasksAccess,
 } from "./access";
 import { taskErrorMessage } from "./errors";
-import { availableMoves, type MoveContext } from "./moves";
+import { availableMoves, type MoveContext, movesFor } from "./moves";
 import {
   istLocalToIso,
   isoToIstLocal,
@@ -74,6 +75,18 @@ describe("availableMoves (docs/02 F8)", () => {
   it("offers nothing to a reader who neither works on nor approves the task", () => {
     expect(targets({ role: "employee", status: "submitted" })).toEqual([]);
     expect(targets({ role: "hr", status: "submitted" })).toEqual([]);
+  });
+
+  it("gives who only checks the work the decision, and neither handing out nor cancelling (Q-48)", () => {
+    const checks = { role: "hr", checks: true } as const;
+    expect(targets({ ...checks, status: "submitted" })).toEqual([
+      "under_review:none",
+      "approved:approve",
+      "changes_requested:note",
+    ]);
+    expect(targets({ ...checks, status: "approved" })).toEqual(["closed:none"]);
+    for (const status of ["draft", "in_progress", "cancelled"] as const)
+      expect(targets({ ...checks, status }), status).toEqual([]);
   });
 
   it("lets the Business Head and the Founder decide on a task of their own, nobody else (P2-T11)", () => {
@@ -226,7 +239,6 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
 
   it("lets the docs/04 §3 writers file tasks, everyone else work on their own (D9 (a))", () => {
     const own = [
-      "sales_head",
       "sales_exec",
       "sales_ops",
       "hr",
@@ -240,11 +252,53 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
       "business_head",
       "digital_marketing_head",
       "operations_head",
+      "sales_head",
       "account_manager",
       "team_lead",
       "employee",
     ] as const;
     expect(work.map((r) => tasksAccess(r))).toEqual(work.map(() => "work"));
+    // The Head of Sales gives single tasks; the lists stay with who had them (Q-50).
+    expect(work.filter((r) => !recurringAccess(r))).toEqual(["sales_head"]);
+    expect(own.filter((r) => recurringAccess(r))).toEqual([]);
+  });
+
+  it("offers the Head of Sales what is theirs on each task (Q-50)", () => {
+    const me = { person: { id: "hos" }, role: "sales_head" as const };
+    const offered = (
+      status: Parameters<typeof movesFor>[1]["status"],
+      more: Partial<Parameters<typeof movesFor>[1]>,
+    ) =>
+      movesFor(me, {
+        status,
+        assignee_id: "jai",
+        assigned_by: "bh",
+        reviewer_id: null,
+        ...more,
+      }).map((move) => move.to);
+    // Given to another team: no decision on it.
+    expect(offered("in_progress", { heads: true })).toEqual(["cancelled"]);
+    expect(offered("submitted", { heads: true })).toEqual(["cancelled"]);
+    expect(offered("cancelled", { heads: true })).toEqual(["assigned"]);
+    // One of their people's: as a Team Lead.
+    expect(offered("submitted", { heads: true, checks: true })).toEqual([
+      "under_review",
+      "approved",
+      "changes_requested",
+      "cancelled",
+    ]);
+    // One that only their check is for, and one they merely see.
+    expect(offered("submitted", { checks: true })).toEqual([
+      "under_review",
+      "approved",
+      "changes_requested",
+    ]);
+    expect(offered("submitted", {})).toEqual([]);
+    // Their own: the steps of the work.
+    expect(offered("in_progress", { assignee_id: "hos" })).toEqual([
+      "submitted",
+      "blocked",
+    ]);
   });
 
   it("shows projects.value to the Founder, BH, Finance, Head of Sales, and the AM on its brands (docs/04 §6)", () => {
@@ -295,6 +349,48 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     ).toBe("Paused");
   });
 
+  it("words the refusals to the Head of Sales plainly (Q-50)", () => {
+    const said = (message: string) =>
+      taskErrorMessage({ code: "42501", message: `tasks: ${message}` });
+    expect(
+      said(
+        "choose the department of the person who gets the task (docs/04 §3)",
+      ),
+    ).toBe("Choose the department of the person who gets the task.");
+    expect(
+      said(
+        "a task that somebody else gave to the sales people stays in Sales and Sales Operations; the Head of Sales gives a new one to another team (docs/04 §3)",
+      ),
+    ).toMatch(/Give a new task to another team\.$/);
+    expect(
+      said(
+        "the Head of Sales gave this task and cancels it; whoever does it moves it on, and whoever checks that person decides on it (docs/04 §3)",
+      ),
+    ).toMatch(/^You gave this task/);
+    expect(
+      said(
+        "this work was handed in, so its person and its due time stay for good; give a new task instead (docs/02 F8)",
+      ),
+    ).toBe(
+      "The work was handed in, so its person and its due time stay. Give a new task instead.",
+    );
+    expect(
+      said("this due time is over already; choose a later one (docs/02 F8)"),
+    ).toBe("This due time is over already. Choose a later one.");
+    expect(
+      said(
+        "this person has no department; choose one of Kiganto Agency (docs/04 §3)",
+      ),
+    ).toBe(
+      "This person has no department of their own. Choose one of Kiganto Agency.",
+    );
+    expect(
+      said(
+        "the evidence and the progress of a task belong to whoever does it (docs/04 §3)",
+      ),
+    ).toMatch(/^Only the person who does this task/);
+  });
+
   it("words the round 2 refusals plainly", () => {
     expect(
       taskErrorMessage({
@@ -309,7 +405,7 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
       taskErrorMessage({
         code: "42501",
         message:
-          "tasks: this role does not file tasks; the Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)",
+          "tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do (docs/04 §3)",
       }),
     ).toBe("Your role does not file tasks. Ask your lead to add it.");
     expect(

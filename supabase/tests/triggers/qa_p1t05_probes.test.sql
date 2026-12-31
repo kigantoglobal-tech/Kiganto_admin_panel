@@ -50,9 +50,9 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
           and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'audit_row_change')
         order by 1),
-  array['ad_metrics_daily', 'ad_spend_intraday', 'alert_events', 'audit_log', 'calendar_busy', 'kpi_measurements', 'notifications',
-        'seo_metrics_daily', 'social_metrics_daily', 'sync_runs', 'work_sheet_rows'],
-  'the tables without the audit trigger are exactly the LOG.md decision list and calendar_busy (P2-T08)');
+  array['ad_metrics_daily', 'ad_spend_intraday', 'alert_events', 'audit_log', 'calendar_busy', 'chat_members', 'chat_messages', 'chats', 'kpi_measurements', 'notifications',
+        'seo_metrics_daily', 'sheet_rows', 'social_metrics_daily', 'sync_runs', 'work_sheet_rows'],
+  'the tables without the audit trigger are exactly the LOG.md decision list, calendar_busy (P2-T08) and sheet_rows (P5 sheets, as work_sheet_rows) and the chats between people (Q-51)');
 select is(
   array(select c.relname::text from pg_class c
         where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
@@ -76,7 +76,7 @@ select is(
         'people:id,auth_user_id', 'people_costs:id,monthly_cost',
         'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete,documents_due_on',
         'performance_reviews:id,correction_reason,goals,improvements,kpi_snapshot,person_comment,score,strengths',
-        'push_subscriptions:id,auth,p256dh'],
+        'push_subscriptions:id,auth,p256dh', 'sheet_files:id,channel_id,shared', 'sheet_tabs:id,content_hash'],
   'masked columns per table match spec/schema.json pii flags plus the secret-like list');
 
 -- ---- masking on all 11 tables: insert, update (pii changed), pii to null, delete --------------------------

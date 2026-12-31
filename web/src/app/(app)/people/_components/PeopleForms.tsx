@@ -74,7 +74,7 @@ export function AskLeaveForm() {
           ))}
         </FormSelect>
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <Field id="leave-from" label="First day" error={f.from_date}>
           <input
             id="leave-from"
@@ -539,7 +539,7 @@ export function PersonForm({
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="was" value={JSON.stringify(start)} />
       <div key={filled.round} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
           {input("full_name", "Full name", { required: true })}
           {input("display_name", "Display name")}
           {input("designation", "Designation")}

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { z } from "zod";
 import {
   NOT_SAVED_OVER,
@@ -128,7 +128,7 @@ export async function raiseBlocker(
     return { error: registerErrorMessage(error, "blocker"), values };
   }
   revalidatePath("/blockers");
-  redirect(`/blockers/${data.id}`);
+  return openMade(`/blockers/${data.id}`);
 }
 
 /** The Team Lead's fields: owner, next action, review date, severity and status. */

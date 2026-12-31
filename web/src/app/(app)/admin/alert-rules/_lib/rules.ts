@@ -178,7 +178,8 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   handoff_not_accepted: {
     area: "Work",
     watches: "A handoff has not been accepted, or is past its due date.",
-    owner: "The receiving Team Lead",
+    owner:
+      "The receiving Team Lead; for Sales and Sales Operations the Head of Sales",
   },
   meeting_conflict: {
     area: "Work",
@@ -276,6 +277,11 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
       "A contract ends soon, and there was no account review in the last 60 days.",
     owner: "The Account Manager",
   },
+  client_issue_raised: {
+    area: "Clients",
+    watches: "A client issue was written down and nobody has answered it yet.",
+    owner: "The owner of the issue",
+  },
   client_issue_sla: {
     area: "Clients",
     watches: "A client issue was not answered in time.",
@@ -324,7 +330,8 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   },
   integration_stale: {
     area: "Platform",
-    watches: "A connected source has not been read for too long.",
+    watches:
+      "A connected source has not been read for too long, or emails do not go out or do not arrive.",
     owner: "The Portal Admin",
     also: "the Digital Marketing Head after 1 working day, for ads data",
   },
@@ -390,13 +397,14 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   work_sheet_sync_failed: {
     area: "Google Sheets",
     watches:
-      "A person's Google Sheet could not be read several times in a row.",
+      "A connected Google Sheet could not be read several times in a row, or one of its tabs stopped.",
     owner: "The Portal Admin",
   },
   work_sheet_rows_invalid: {
     area: "Google Sheets",
-    watches: "Rows of a Google Sheet have empty or wrong cells.",
-    owner: "The person",
+    watches:
+      "Rows of a connected Google Sheet wait or are refused for more than 15 minutes.",
+    owner: "The person the sheet acts for",
   },
   capacity_overload: {
     area: "People",

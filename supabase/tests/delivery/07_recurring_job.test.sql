@@ -12,7 +12,7 @@ select cron.schedule('kiganto-tasks-recurring', '0 1 * * *', 'select tasks.creat
 select private.schedule_recurring_job();
 select private.schedule_recurring_job();
 select results_eq($$ select jobname::text, schedule::text, command::text, active, username::text from cron.job where command like '%create_recurring%' $$,
-  $$ values ('kiganto-tasks-recurring', '45 18 * * *', 'select tasks.create_recurring()', true, 'postgres') $$,
+  $$ values ('kiganto-tasks-recurring', '45 18 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select tasks.create_recurring()', true, 'postgres') $$,
   'staging: one job, 18:45 UTC = 00:15 India time, also when it was started by hand before');
 select is_empty($$ select r from unnest('{anon,authenticated,service_role}'::text[]) r
   where has_function_privilege(r, 'private.schedule_recurring_job(boolean)', 'execute') $$, 'only the owner schedules');

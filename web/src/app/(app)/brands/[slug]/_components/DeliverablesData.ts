@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -38,7 +39,8 @@ export type DeliverablesLoad =
   | { state: "no_access" }
   | { state: "error" };
 
-export async function loadDeliverables(
+/** Read once for one page: the table of the scope and the lines below it both need it. */
+export const loadDeliverables = cache(async function loadDeliverables(
   brandId: string,
 ): Promise<DeliverablesLoad> {
   await requireMe();
@@ -81,4 +83,4 @@ export async function loadDeliverables(
       current.map((row) => row.id),
     ),
   };
-}
+});

@@ -8,8 +8,12 @@ import {
 } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
+import { BranchPage } from "@/components/layout/branch-page";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -17,11 +21,12 @@ import { isTop } from "@/lib/top";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import {
+  BackLink,
   Fact,
+  HiddenValue,
   LINK,
   projectHref,
   RecordBadge,
-  Section,
   TechNoAccess,
 } from "../../_components/parts";
 import {
@@ -59,7 +64,9 @@ import {
   projectSteps,
   type RecordKind,
   TAB_LABEL,
+  techPlace,
 } from "../../_lib/model";
+import { shownProposal } from "../../_lib/overview";
 import {
   askApproval,
   confirmDocs,
@@ -78,28 +85,15 @@ export async function generateMetadata({
   await requireMe();
   const { code } = await params;
   return {
-    title: `${decodeURIComponent(code).slice(0, 40)} · AI and Tech · Kiganto OS`,
+    title: `${decodeURIComponent(code).slice(0, 40)} · Kiganto OS`,
   };
 }
 
+const LEDE =
+  "The project's step and approval, its milestones, and its defects, releases, incidents and evaluations.";
+
 /** How many rows of each record the project page shows; it says so when there are more. */
 const SHOWN = 10;
-
-/**
- * What this page shows of the proposal, which an approval is for. The database
- * compares it with the project under a lock; the version also moves with the
- * value, which not every approver may read (docs/04 §6).
- */
-function shownProposal(project: TechProjectDetail): string {
-  const { name, kind, brand_id, description, proposal_version } = project;
-  return JSON.stringify({
-    name,
-    kind,
-    brand_id,
-    description,
-    proposal_version,
-  });
-}
 
 function approvalText(project: TechProjectDetail): string {
   if (project.approved_at)
@@ -120,19 +114,24 @@ function approvalText(project: TechProjectDetail): string {
 export default async function TechProjectPage({ params }: { params: Params }) {
   const me = await requireMe();
   const code = decodeURIComponent((await params).code);
-  if (!projectsAccess(me.role)) return <TechNoAccess title="Project" />;
+  if (!projectsAccess(me.role))
+    return <TechNoAccess title="Project" lede={LEDE} />;
   const project = await loadTechProject(code);
   if (project === null)
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Project {code}</h1>
+      <Page>
+        <PageHead title={`Project ${code}`} lede={LEDE} />
         <ErrorState description="This project could not be loaded. Try again in a moment." />
-      </div>
+      </Page>
     );
   if (project === "missing")
     return (
-      <TechNoAccess title={`Project ${code}`} heading="Project not found">
-        There is no AI and Tech project {code} that you can see.{" "}
+      <TechNoAccess
+        title={`Project ${code}`}
+        lede={LEDE}
+        heading="Project not found"
+      >
+        There is no Kiganto AI or Kiganto Tech project {code} that you can see.{" "}
         <Link
           href={`/projects/${encodeURIComponent(code)}`}
           className="text-link underline underline-offset-4"
@@ -143,6 +142,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
       </TechNoAccess>
     );
 
+  const branch = techPlace(project.unit?.code);
   const filters = { ...NO_FILTERS, project: project.code };
   const [
     mayDo,
@@ -237,21 +237,31 @@ export default async function TechProjectPage({ params }: { params: Params }) {
   ];
 
   return (
-    <div className="flex flex-col gap-8 wrap-anywhere">
-      <div className="flex flex-col gap-2">
-        <Link href="/tech" className={`${LINK} text-sm`}>
-          Back to AI and Tech
-        </Link>
-        <div className="group/badge flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">
+    <Page className="wrap-anywhere">
+      <PageHead
+        above={
+          <>
+            <BranchPage branch={branch.unit} />
+            <BackLink href={branch.href}>Back to {branch.name}</BackLink>
+          </>
+        }
+        title={
+          <>
             <span className="tabular-nums">{project.code}</span> {project.name}
-          </h1>
+          </>
+        }
+        lede={`${enumLabel("project_kind", project.kind)}, ${brandText(project.brand_id, project.brand?.name ?? null)}. ${project.owner ? `Owned by ${project.owner.name}` : "No owner set"}, ${project.target_end_on ? `to end ${dayText(project.target_end_on)}` : "no target end set"}.`}
+      >
+        <div className="group/badge flex flex-wrap items-center gap-2">
           <StatusChip enumName="project_status" value={project.status} />
+          {project.health ? (
+            <StatusChip enumName="health" value={project.health} />
+          ) : null}
           <ThreadBadge
             recordType="project"
             recordId={project.id}
             label={`${project.code} · ${project.name}`}
-            startPageKey="tech"
+            startPageKey={branch.key}
             goTo={projectHref(project.code)}
           />
           <AlertBadge label={project.code} count={alerts.get(project.id)} />
@@ -263,16 +273,20 @@ export default async function TechProjectPage({ params }: { params: Params }) {
               : "The people to choose from could not be loaded. Reload the page to try again."}
           </p>
         ) : null}
-      </div>
+      </PageHead>
 
-      <section
-        aria-labelledby="facts"
-        className="bg-card flex flex-col gap-4 rounded-xl border p-4"
-      >
-        <h2 id="facts" className="text-base font-semibold">
-          Details
-        </h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {alerts.has(project.id) ? (
+        <RecordAlerts
+          recordType="project"
+          recordId={project.id}
+          what="project"
+          path={projectHref(project.code)}
+          pageKey={branch.key}
+        />
+      ) : null}
+
+      <Section id="facts" title="Details">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Fact label="Kind">{enumLabel("project_kind", project.kind)}</Fact>
           <Fact label="Team">
             {project.department?.name ?? project.unit?.name ?? "Not set"}
@@ -285,7 +299,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             {project.health ? (
               <StatusChip enumName="health" value={project.health} />
             ) : (
-              "not reviewed"
+              "Not reviewed"
             )}
             {project.health_reason ? ` ${project.health_reason}` : null}
           </Fact>
@@ -318,7 +332,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             }))}
           />
         ) : null}
-      </section>
+      </Section>
 
       {asks || rights.can_decide ? (
         <Section id="approval" title="Internal approval of the proposal">
@@ -327,11 +341,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             name, scope, brand or value afterwards needs a new approval.
           </p>
           {rights.can_decide && !projectValueColumn(me.role) ? (
-            <p className="max-w-xl text-sm">
-              The project may have a value that you cannot see here. Your
-              approval covers it too; ask the Business Head if you need to know
-              it.
-            </p>
+            <HiddenValue />
           ) : null}
           {rights.can_decide ? (
             <TechForm
@@ -413,16 +423,13 @@ export default async function TechProjectPage({ params }: { params: Params }) {
         </Section>
       ) : null}
 
-      <Section id="milestones" title="Milestones">
+      <Section id="milestones" title="Milestones" card={milestones !== null}>
         {milestones === null ? (
           <ErrorState description="The milestones could not be loaded. Try again in a moment." />
         ) : milestones.length === 0 ? (
           <p className="text-muted-foreground text-sm">No milestones yet.</p>
         ) : (
-          <ul
-            className="flex flex-col gap-3"
-            aria-label="Milestones, earliest first"
-          >
+          <ul className="flex flex-col" aria-label="Milestones, earliest first">
             {milestones.map((m) => {
               const next = milestoneSteps(
                 m.status,
@@ -434,7 +441,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
                 <li
                   key={m.id}
                   data-milestone-id={m.id}
-                  className="flex flex-col gap-2 rounded-xl border p-3 text-sm"
+                  className="flex flex-col gap-2 border-b py-3 text-sm first:pt-0 last:border-b-0 last:pb-0"
                 >
                   <div className="group/badge flex flex-wrap items-center gap-2">
                     <span className="font-medium">{m.name}</span>
@@ -480,10 +487,11 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           key={kind}
           id={kind}
           title={title}
-          actions={
+          card={count === 0}
+          action={
             <span className="flex flex-wrap items-center gap-3">
               <Link
-                href={`/tech?tab=${kind}&project=${encodeURIComponent(project.code)}`}
+                href={`${branch.href}?tab=${kind}&project=${encodeURIComponent(project.code)}`}
                 className={`${LINK} text-sm`}
               >
                 All {TAB_LABEL[kind].toLowerCase()} of this project
@@ -550,6 +558,6 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           <ProjectDetailsForm project={project} people={people} />
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

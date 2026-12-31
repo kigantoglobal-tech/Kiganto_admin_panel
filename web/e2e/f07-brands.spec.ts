@@ -23,8 +23,9 @@ import {
 // E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
 //
 // Fixtures of this file (ids e2e31000-...): an Account Manager, an employee,
-// a client brand and an internal brand, so seeded rows other files use are
-// left alone. Identity ids start with "e2e31-".
+// an Operations Head and somebody of Tech (both have left once the file is
+// done), a client brand and an internal brand, so seeded rows other files use
+// are left alone. Identity ids start with "e2e31-".
 //
 // Ids, slugs, emails and titles must stay this file's own ("e2e31", and no
 // other spec's prefix): the rows below are deleted by those ids. A shared id
@@ -66,6 +67,21 @@ const WORKER = {
   department: "social_media",
   name: "E2E31 Brands Worker",
 };
+const OPS = {
+  person: "e2e31000-0000-4000-8000-000000000003",
+  email: "e2e31.ops@kigantoglobal.test",
+  role: "operations_head",
+  department: "management",
+  name: "E2E31 Brands Operations",
+};
+/** Of a unit the client buys nothing from; never signs in. */
+const TECH = {
+  person: "e2e31000-0000-4000-8000-000000000004",
+  email: "e2e31.tech@kigantoglobal.test",
+  role: "employee",
+  department: "tech",
+  name: "E2E31 Brands Tech",
+};
 const CLIENT = {
   id: "e2e31000-0000-4000-8000-0000000000b1",
   slug: "e2e31-client",
@@ -82,11 +98,19 @@ const IDS = {
   client: CLIENT.id,
   internal: INTERNAL.id,
 };
+const CONTRACT = "e2e31000-0000-4000-8000-0000000000d1";
 const OPP = "e2e31000-0000-4000-8000-0000000000c1";
 
 function removeData() {
   localSql(
-    `delete from public.notifications where recipient_id in (:'am'::uuid, :'worker'::uuid) or actor_id in (:'am'::uuid, :'worker'::uuid)
+    `delete from public.service_pitches where brand_id = :'client'::uuid;
+     delete from public.contract_services where contract_id = :'contract'::uuid;
+     delete from public.contracts where id = :'contract'::uuid;
+     delete from public.notifications where recipient_id in ('${OPS.person}', '${TECH.person}') or actor_id in ('${OPS.person}', '${TECH.person}');
+     delete from public.person_setup_steps where person_id in ('${OPS.person}', '${TECH.person}');
+     delete from public.employee_onboarding_items where person_id in ('${OPS.person}', '${TECH.person}');
+     update public.people set employment_status = 'exited', exit_on = current_date - 1 where id in ('${OPS.person}', '${TECH.person}');
+     delete from public.notifications where recipient_id in (:'am'::uuid, :'worker'::uuid) or actor_id in (:'am'::uuid, :'worker'::uuid)
         or record_id in (:'am'::uuid, :'worker'::uuid, :'client'::uuid, :'internal'::uuid, :'opp'::uuid)
         or record_id in (select id from public.decisions where brand_id = :'client'::uuid);
      delete from public.person_setup_steps where person_id in (:'am'::uuid, :'worker'::uuid);
@@ -107,7 +131,7 @@ function removeData() {
      delete from public.brand_links where brand_id = :'client'::uuid;
      delete from public.brand_members where brand_id in (:'client'::uuid, :'internal'::uuid);
      update public.brands set health = null, health_reason = null where id = :'client'::uuid;`,
-    { ...IDS, opp: OPP },
+    { ...IDS, opp: OPP, contract: CONTRACT },
   );
 }
 
@@ -122,7 +146,7 @@ function unlink(who: typeof AM) {
 }
 
 function addFixtures() {
-  for (const who of [AM, WORKER])
+  for (const who of [AM, WORKER, OPS, TECH])
     localSql(
       `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, employment_status)
        select :'person', :'email', :'name', :'name', :'role'::public.app_role, d.unit_id, d.id, 'active'
@@ -204,6 +228,9 @@ async function signIn(
 const header = (page: Page) => page.getByRole("main").locator("header").first();
 const tabs = (page: Page) =>
   page.getByRole("navigation", { name: "Brand pages" });
+/** The table with End and Add a person is folded in under the team. */
+const openTeam = (page: Page) =>
+  page.locator("#brand-members").getByText("Change the team").click();
 
 test.describe("F7: working a brand", () => {
   test.skip(
@@ -214,23 +241,24 @@ test.describe("F7: working a brand", () => {
 
   let am: Awaited<ReturnType<typeof signIn>>;
   let worker: Awaited<ReturnType<typeof signIn>>;
+  let ops: Awaited<ReturnType<typeof signIn>>;
 
   test.beforeAll(async ({ browser, request }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     removeData();
-    unlink(AM);
-    unlink(WORKER);
+    for (const who of [AM, WORKER, OPS]) unlink(who);
     addFixtures();
     am = await signIn(browser, request, AM);
     worker = await signIn(browser, request, WORKER);
+    ops = await signIn(browser, request, OPS);
   });
 
   test.afterAll(async () => {
     await am?.context.close();
     await worker?.context.close();
+    await ops?.context.close();
     removeData();
-    unlink(AM);
-    unlink(WORKER);
+    for (const who of [AM, WORKER, OPS]) unlink(who);
   });
 
   test("the list shows the Account Manager's brands, with Internal and not reviewed", async () => {
@@ -248,6 +276,52 @@ test.describe("F7: working a brand", () => {
     await client.getByRole("link", { name: CLIENT.name }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: CLIENT.name }),
+    ).toBeVisible();
+  });
+
+  test("the Account Manager pitches from the matrix and answers in the log; an employee sees neither", async () => {
+    const { page } = am;
+    await page.goto("/brands");
+    const row = page.locator(`[data-matrix="${CLIENT.slug}"]`);
+    // Only the client brand: an internal one buys nothing.
+    await expect(page.locator(`[data-matrix="${INTERNAL.slug}"]`)).toHaveCount(
+      0,
+    );
+    const cell = row.locator('[data-column="seo"]');
+    await cell
+      .getByRole("button", { name: `Pitch: SEO to ${CLIENT.name}` })
+      .click();
+    await expect(cell).toContainText("Waiting");
+    await expect(cell.getByRole("button")).toHaveCount(0);
+    const log = page.getByRole("region", { name: "Pitch log", exact: true });
+    await log
+      .getByRole("button", { name: `Declined: SEO to ${CLIENT.name}` })
+      .click();
+    await expect(log.locator('[data-said="brands-pitches"]')).toHaveText(
+      `SEO to ${CLIENT.name}: declined.`,
+    );
+    await expect(cell).toContainText("Declined");
+    await expect(
+      cell.getByRole("button", { name: /^Pitch again/ }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select string_agg(outcome::text || ' ' || (pitched_by = :'am'::uuid) || ' ' || (outcome_by = :'am'::uuid), ',')
+         from public.service_pitches where brand_id = :'client'::uuid;`,
+        { client: IDS.client, am: IDS.am },
+      ),
+    ).toBe("declined true true");
+
+    await worker.page.goto("/brands");
+    await expect(
+      worker.page.locator(`[data-brand-row="${CLIENT.slug}"]`),
+    ).toBeVisible();
+    for (const name of ["Cross-sell matrix", "Pitch log", "Billing rules"])
+      await expect(
+        worker.page.getByRole("heading", { name, exact: true }),
+      ).toHaveCount(0);
+    await expect(
+      worker.page.getByRole("form", { name: "Request access to a brand" }),
     ).toBeVisible();
   });
 
@@ -346,7 +420,8 @@ test.describe("F7: working a brand", () => {
     await expect(list).toContainText("contact@e2e31.example");
     await expect(list).toContainText("WhatsApp agreed");
 
-    await tabs(page).getByRole("link", { name: "Files and links" }).click();
+    // The tab of before is a part of Quick access; its address still opens it.
+    await page.goto(`/brands/${CLIENT.slug}?tab=links`);
     await page.getByText("Add a link", { exact: true }).click();
     const link = page.getByRole("form", { name: "Add a link" });
     await link.getByLabel("Name (optional)").fill("E2E31 creatives");
@@ -355,9 +430,43 @@ test.describe("F7: working a brand", () => {
     await expect(link).toContainText("Use a full https address");
     await link.getByLabel("Address").fill("https://drive.example/e2e31");
     await link.getByRole("button", { name: "Add link" }).click();
+    const chips = page.getByRole("list", { name: `Links of ${CLIENT.name}` });
     await expect(
-      page.getByRole("link", { name: /E2E31 creatives/ }),
+      chips.getByRole("link", { name: /E2E31 creatives/ }),
     ).toHaveAttribute("href", "https://drive.example/e2e31");
+  });
+
+  test("Quick access saves the links of several platforms at once", async () => {
+    const { page } = am;
+    await page.goto(`/brands/${CLIENT.slug}`);
+    await page.getByRole("link", { name: "Edit links", exact: true }).click();
+    const form = page.getByRole("form", { name: "Edit links", exact: true });
+    await form.getByLabel("Instagram").fill("http://instagram.example/e2e31");
+    await form.getByLabel("Website").fill("https://www.example.com/e2e31");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(form).toContainText("Use a full https address");
+    await expect(form.getByLabel("Website")).toHaveValue(
+      "https://www.example.com/e2e31",
+    );
+    await form.getByLabel("Instagram").fill("https://instagram.example/e2e31");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(form.getByRole("status")).toHaveText("Saved.");
+    const chips = page.getByRole("list", { name: `Links of ${CLIENT.name}` });
+    await expect(
+      chips.getByRole("link", { name: /^Instagram/ }),
+    ).toHaveAttribute("href", "https://instagram.example/e2e31");
+    // Again, without loading the page: only the changed one is written.
+    await form.getByLabel("Instagram").fill("https://instagram.example/two");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(
+      chips.getByRole("link", { name: /^Instagram/ }),
+    ).toHaveAttribute("href", "https://instagram.example/two");
+    expect(
+      localSql(
+        `select count(*) from public.brand_links where brand_id = :'client'::uuid and kind in ('instagram', 'website');`,
+        { client: IDS.client },
+      ),
+    ).toBe("2");
   });
 
   test("members keep their history when someone leaves", async () => {
@@ -366,6 +475,7 @@ test.describe("F7: working a brand", () => {
     const members = page.locator("#brand-members");
     await expect(members.locator('[data-member="past"]')).toHaveCount(1);
     await expect(members.locator('[data-member="current"]')).toHaveCount(1);
+    await openTeam(page);
     await members.getByText(`End ${WORKER.name}`, { exact: true }).click();
     const form = members.getByRole("form", {
       name: `End ${WORKER.name}'s time on the brand`,
@@ -378,6 +488,7 @@ test.describe("F7: working a brand", () => {
     // A wrong last day is corrected in place. (The latest one is listed first;
     // the reload closes the form that was just used.)
     await page.reload();
+    await openTeam(page);
     const latest = members.locator('[data-member="past"]').first();
     await latest
       .getByText(`Correct ${WORKER.name}'s last day`, { exact: true })
@@ -440,12 +551,15 @@ test.describe("F7: working a brand", () => {
     await page.goto(`/brands/${INTERNAL.slug}?tab=billing`);
     await expect(header(page).locator("[data-brand-internal]")).toBeVisible();
     await expect(header(page).locator("[data-brand-contract]")).toHaveCount(0);
-    await expect(tabs(page).getByRole("link", { name: "Billing" })).toHaveCount(
-      0,
-    );
     await expect(
       tabs(page).getByRole("link", { name: "Overview" }),
     ).toHaveAttribute("aria-current", "page");
+    await tabs(page).getByRole("link", { name: "Services and scope" }).click();
+    const parts = page.getByRole("navigation", {
+      name: "Parts of Services and scope",
+    });
+    await expect(parts.getByRole("link", { name: "Work" })).toBeVisible();
+    await expect(parts.getByRole("link", { name: "Billing" })).toHaveCount(0);
   });
 
   test("an executor on the brand reads it and changes nothing", async () => {
@@ -483,8 +597,66 @@ test.describe("F7: working a brand", () => {
     ).toBeVisible();
   });
 
+  test("the Operations Head puts people on the brand, by role, and changes nothing else", async () => {
+    // A service of the Agency, a unit nobody made them the head of.
+    localSql(
+      `insert into public.contracts (id, brand_id, pricing_model, status, start_on)
+       values (:'contract'::uuid, :'client'::uuid, 'retainer', 'draft', current_date - 30);
+       insert into public.contract_services (contract_id, service_id, start_on)
+       select :'contract'::uuid, s.id, current_date - 30 from public.services s where s.code = 'social_media';`,
+      { contract: CONTRACT, client: IDS.client },
+    );
+    const { page } = ops;
+    await page.goto(`/brands/${CLIENT.slug}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: CLIENT.name }),
+    ).toBeVisible();
+    for (const words of ["Edit the brand", "Review health", "Add a contact"])
+      await expect(page.getByText(words, { exact: true })).toHaveCount(0);
+
+    const members = page.locator("#brand-members");
+    await openTeam(page);
+    await members.getByText(`End ${WORKER.name}`, { exact: true }).click();
+    await members
+      .getByRole("form", { name: `End ${WORKER.name}'s time on the brand` })
+      .getByRole("button", { name: "End", exact: true })
+      .click();
+    await expect(
+      members.getByText(`End ${WORKER.name}`, { exact: true }),
+    ).toHaveCount(0);
+
+    await page.reload();
+    await openTeam(page);
+    await members.getByText("Add a person", { exact: true }).click();
+    const add = members.getByRole("form", {
+      name: "Add a person to the brand",
+    });
+    const names = await add
+      .getByLabel("Person", { exact: true })
+      .locator("option")
+      .allTextContents();
+    expect(names).toContain(WORKER.name);
+    // Nobody the database would refuse: another unit, or themselves.
+    for (const name of [TECH.name, OPS.name, AM.name])
+      expect(names).not.toContain(name);
+    await add
+      .getByLabel("Person", { exact: true })
+      .selectOption({ label: WORKER.name });
+    await add.getByRole("button", { name: "Add to the brand" }).click();
+    await expect(
+      members.getByText(`End ${WORKER.name}`, { exact: true }),
+    ).toHaveCount(1);
+    expect(
+      localSql(
+        `select count(*) from public.brand_members
+         where brand_id = :'client'::uuid and person_id = :'worker'::uuid and to_date is null and created_by = :'ops'::uuid;`,
+        { client: IDS.client, worker: IDS.worker, ops: OPS.person },
+      ),
+    ).toBe("1");
+  });
+
   test("the list and every tab pass axe, at desktop and 375 px", async () => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const { page } = am;
     for (const viewport of [
       { width: 1280, height: 900 },
@@ -493,14 +665,29 @@ test.describe("F7: working a brand", () => {
       await page.setViewportSize(viewport);
       for (const path of [
         "/brands",
-        ...["overview", "work", "billing", "links", "history"].map(
-          (tab) => `/brands/${CLIENT.slug}?tab=${tab}`,
-        ),
+        ...[
+          "overview",
+          "scope",
+          "work",
+          "billing",
+          "competitors",
+          "budget",
+          "links",
+          "history",
+        ].map((tab) => `/brands/${CLIENT.slug}?tab=${tab}`),
       ]) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.waitForLoadState("networkidle");
         await expectNoAxeViolations(page, `${path} at ${viewport.width} px`);
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+          `${path} does not scroll sideways at ${viewport.width} px`,
+        ).toBeLessThanOrEqual(0);
       }
     }
   });

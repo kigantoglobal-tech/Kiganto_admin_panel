@@ -1,9 +1,13 @@
+import { ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
+import { Table, Th } from "@/components/data/Table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   KIND_LABELS,
@@ -52,8 +56,8 @@ export default async function AuditPage({
   const me = await requireMe();
   if (!readsAudit(me.role))
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Audit log</h1>
+      <Page>
+        <PageHead title="Audit log" lede="Who changed what, and when." />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -63,7 +67,7 @@ export default async function AuditPage({
         >
           The audit log is read by {auditReadersText()}.
         </NoAccess>
-      </div>
+      </Page>
     );
 
   const search = readSearch(await searchParams);
@@ -75,21 +79,25 @@ export default async function AuditPage({
   const all = me.role !== "portal_admin";
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Audit log</h1>
-        <p className="text-muted-foreground max-w-3xl text-sm">
-          Who changed what, and when. Nobody can change or delete an entry.
-          {all
-            ? ""
-            : " You see the changes of the platform's own tables, such as settings, alert rules and imports."}{" "}
-          Times are India time.
-        </p>
+    <Page>
+      <PageHead
+        title="Audit log"
+        lede={
+          <>
+            Who changed what, and when. Nobody can change or delete an entry.
+            {all
+              ? ""
+              : " You see the changes of the platform's own tables, such as settings, alert rules and imports."}{" "}
+            Times are India time.
+          </>
+        }
+      />
+      <div className="flex flex-col gap-4">
+        <Filters search={search} coverage={coverage} people={people} />
+        <Results search={search} coverage={coverage} resolved={resolved} />
       </div>
-      <Filters search={search} coverage={coverage} people={people} />
-      <Results search={search} coverage={coverage} resolved={resolved} />
       {coverage ? <NotShown coverage={coverage} /> : null}
-    </div>
+    </Page>
   );
 }
 
@@ -109,116 +117,133 @@ function Filters({
   const tables = [...(coverage?.tables ?? [])];
   if (search.table && !tables.includes(search.table)) tables.push(search.table);
   tables.sort((a, b) => tableLabel(a).localeCompare(tableLabel(b), "en"));
+  const set = [
+    search.person,
+    search.table,
+    search.action,
+    search.from,
+    search.to,
+  ].filter(Boolean).length;
   return (
     <form
       method="get"
       role="search"
       aria-label="Search the audit log"
-      className="grid max-w-5xl gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
+      className="relative flex flex-wrap items-center gap-2.5 text-sm"
     >
-      <div className={box}>
-        <label htmlFor="audit-record" className="font-medium">
-          Record
-        </label>
-        <input
-          id="audit-record"
-          name="record"
-          defaultValue={search.record ?? ""}
-          maxLength={100}
-          autoComplete="off"
-          placeholder="KG-1091, a brand, a person"
-          className={field}
-        />
-      </div>
-      <div className={box}>
-        <label htmlFor="audit-person" className="font-medium">
-          Changed by
-        </label>
-        <select
-          id="audit-person"
-          name="person"
-          defaultValue={search.person ?? ""}
-          className={field}
+      <label htmlFor="audit-record" className="sr-only">
+        Record
+      </label>
+      <input
+        id="audit-record"
+        name="record"
+        type="search"
+        defaultValue={search.record ?? ""}
+        maxLength={100}
+        autoComplete="off"
+        placeholder="KG-1091, a brand, a person"
+        className={cn(INPUT, "w-full min-w-0 sm:w-75")}
+      />
+      <details>
+        <summary
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+          )}
         >
-          <option value="">Anyone</option>
-          <option value={NO_PERSON}>Nobody: a system job or a release</option>
-          {people?.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={box}>
-        <label htmlFor="audit-table" className="font-medium">
-          Table
-        </label>
-        <select
-          id="audit-table"
-          name="table"
-          defaultValue={search.table ?? ""}
-          className={field}
-        >
-          <option value="">All tables</option>
-          {tables.map((table) => (
-            <option key={table} value={table}>
-              {tableLabel(table)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={box}>
-        <label htmlFor="audit-action" className="font-medium">
-          What happened
-        </label>
-        <select
-          id="audit-action"
-          name="action"
-          defaultValue={search.action ?? ""}
-          className={field}
-        >
-          <option value="">Anything</option>
-          {Object.entries(ACTIONS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={box}>
-        <label htmlFor="audit-from" className="font-medium">
-          From day
-        </label>
-        <input
-          type="date"
-          id="audit-from"
-          name="from"
-          defaultValue={search.from ?? ""}
-          className={field}
-        />
-      </div>
-      <div className={box}>
-        <label htmlFor="audit-to" className="font-medium">
-          To day
-        </label>
-        <input
-          type="date"
-          id="audit-to"
-          name="to"
-          defaultValue={search.to ?? ""}
-          className={field}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg">
-          Search
-        </Button>
-        {isSearching(search) || search.before ? (
-          <Link href="/admin/audit" className={link}>
-            Clear the search
-          </Link>
-        ) : null}
-      </div>
+          {set > 0 ? `Filters (${set})` : "Filters"}
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <div className="bg-popover absolute top-full left-0 z-30 mt-2 grid w-full max-w-xl grid-cols-1 gap-3 rounded-xl border p-4 shadow-lg sm:grid-cols-2">
+          <div className={box}>
+            <label htmlFor="audit-person" className="font-medium">
+              Changed by
+            </label>
+            <select
+              id="audit-person"
+              name="person"
+              defaultValue={search.person ?? ""}
+              className={field}
+            >
+              <option value="">Anyone</option>
+              <option value={NO_PERSON}>
+                Nobody: a system job or a release
+              </option>
+              {people?.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={box}>
+            <label htmlFor="audit-table" className="font-medium">
+              Table
+            </label>
+            <select
+              id="audit-table"
+              name="table"
+              defaultValue={search.table ?? ""}
+              className={field}
+            >
+              <option value="">All tables</option>
+              {tables.map((table) => (
+                <option key={table} value={table}>
+                  {tableLabel(table)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={box}>
+            <label htmlFor="audit-action" className="font-medium">
+              What happened
+            </label>
+            <select
+              id="audit-action"
+              name="action"
+              defaultValue={search.action ?? ""}
+              className={field}
+            >
+              <option value="">Anything</option>
+              {Object.entries(ACTIONS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={box}>
+            <label htmlFor="audit-from" className="font-medium">
+              From day
+            </label>
+            <input
+              type="date"
+              id="audit-from"
+              name="from"
+              defaultValue={search.from ?? ""}
+              className={field}
+            />
+          </div>
+          <div className={box}>
+            <label htmlFor="audit-to" className="font-medium">
+              To day
+            </label>
+            <input
+              type="date"
+              id="audit-to"
+              name="to"
+              defaultValue={search.to ?? ""}
+              className={field}
+            />
+          </div>
+        </div>
+      </details>
+      <Button type="submit">Search</Button>
+      {isSearching(search) || search.before ? (
+        <Link href="/admin/audit" className={link}>
+          Clear the search
+        </Link>
+      ) : null}
     </form>
   );
 }
@@ -236,14 +261,8 @@ async function Results({
 }) {
   if ("candidates" in resolved)
     return (
-      <section
-        aria-labelledby="which-record"
-        className="flex flex-col gap-2 text-sm"
-      >
-        <h2 id="which-record" className="text-base font-semibold">
-          Which record do you mean?
-        </h2>
-        <ul className="flex flex-col gap-1">
+      <Section id="which-record" title="Which record do you mean?">
+        <ul className="flex flex-col gap-1 text-sm">
           {resolved.candidates.map((candidate) => (
             <li key={candidate.id} className="break-words">
               <Link
@@ -262,12 +281,12 @@ async function Results({
           ))}
         </ul>
         {resolved.more ? (
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             At most {PER_KIND} of each kind are shown, so there may be more. If
             yours is missing, type more of its name, or its number.
           </p>
         ) : null}
-      </section>
+      </Section>
     );
   if ("nothing" in resolved)
     return (
@@ -312,17 +331,26 @@ async function Results({
       .map((row) => row.column) ?? [];
   return (
     <section aria-label="Entries, newest first" className="flex flex-col gap-3">
-      <ul className="flex flex-col gap-2">
-        {entries.map((entry) => (
-          <EntryItem
-            key={entry.id}
-            entry={entry}
-            known={known}
-            ignored={ignored(entry.table_name)}
-            now={now}
-          />
-        ))}
-      </ul>
+      <Table label="Audit log entries" stack>
+        <thead>
+          <tr>
+            <Th className="w-44">When</Th>
+            <Th className="w-52">Who</Th>
+            <Th>What</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <EntryItem
+              key={entry.id}
+              entry={entry}
+              known={known}
+              ignored={ignored(entry.table_name)}
+              now={now}
+            />
+          ))}
+        </tbody>
+      </Table>
       <nav
         aria-label="Pages of the audit log"
         className="flex flex-wrap items-center gap-4 text-sm"

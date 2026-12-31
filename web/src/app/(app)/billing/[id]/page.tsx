@@ -1,9 +1,12 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
 import { requireMe } from "@/lib/auth/require-me";
@@ -40,15 +43,6 @@ import {
 
 export const metadata: Metadata = { title: "Invoice · Kiganto OS" };
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-      <h2 className="text-base font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 /**
  * /billing/[id]: one invoice, its payments and what the person may do with
  * it. An invoice RLS does not return shows the same panel as one that does
@@ -72,12 +66,12 @@ export default async function InvoicePage({
     return (
       <NoAccess
         actions={
-          <Link
+          <BackLink
             href="/billing"
             className="text-link text-sm font-medium underline underline-offset-4"
           >
             Back to billing
-          </Link>
+          </BackLink>
         }
       >
         This invoice does not exist, or it belongs to a brand you do not manage.
@@ -126,38 +120,44 @@ export default async function InvoicePage({
   ];
 
   return (
-    <div className="flex flex-col gap-5">
-      <header
-        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
-        data-remark-anchor={keyId({
-          recordType: "invoice",
-          recordId: row.id,
-          pageKey: null,
-          anchor: null,
-        })}
-      >
-        <div className="min-w-0 flex-1 basis-56">
-          <Link
+    <Page
+      data-remark-anchor={keyId({
+        recordType: "invoice",
+        recordId: row.id,
+        pageKey: null,
+        anchor: null,
+      })}
+    >
+      <PageHead
+        above={
+          <BackLink
             href="/billing"
-            className="text-link text-sm underline-offset-4 hover:underline"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to billing
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold">{invoiceName(row)}</h1>
-          <p className="text-muted-foreground text-sm">
+          </BackLink>
+        }
+        title={invoiceName(row)}
+        lede={
+          <>
+            {enumLabel("invoice_kind", row.kind)} for{" "}
             <Link
               href={`/brands/${row.brand.slug}`}
-              className="underline-offset-4 hover:underline"
+              className="text-link underline underline-offset-4"
             >
               {row.brand.name}
             </Link>
-          </p>
+            {row.period_month ? `, ${monthText(row.period_month)}` : ""}.
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip enumName="invoice_status" value={row.status} />
+          <InvoiceBadges row={row} alert={alerts.get(row.id)} />
         </div>
-        <StatusChip enumName="invoice_status" value={row.status} />
-        <InvoiceBadges row={row} alert={alerts.get(row.id)} />
-      </header>
+      </PageHead>
 
-      <Card title="Details">
+      <Section id="invoice-details" title="Details">
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {facts.map(([label, value]) => (
             <div key={label}>
@@ -178,15 +178,15 @@ export default async function InvoicePage({
             </a>
           </p>
         ) : null}
-      </Card>
+      </Section>
 
       {canMarkSent(access) && isUnsent(row) ? (
-        <Card title="Mark sent">
+        <Section id="invoice-mark-sent" title="Mark sent">
           <MarkSentForm id={row.id} today={today} />
-        </Card>
+        </Section>
       ) : null}
       {canMarkSent(access) && row.status === "sent" ? (
-        <Card title="Marked sent by mistake?">
+        <Section id="invoice-undo-sent" title="Marked sent by mistake?">
           {canUndoSent(access, row, today) ? (
             <MarkNotSentForm id={row.id} />
           ) : (
@@ -195,10 +195,10 @@ export default async function InvoicePage({
               Founder can undo this.
             </p>
           )}
-        </Card>
+        </Section>
       ) : null}
 
-      <Card title="Payments received">
+      <Section id="invoice-payments" title="Payments received">
         {row.payments.length === 0 ? (
           <p className="text-muted-foreground text-sm">No payment recorded.</p>
         ) : (
@@ -245,10 +245,10 @@ export default async function InvoicePage({
             left={left !== null && left > 0 ? toRupeesString(left) : ""}
           />
         ) : null}
-      </Card>
+      </Section>
 
       {access === "write" && row.status !== "void" ? (
-        <Card title="Edit">
+        <Section id="invoice-edit" title="Edit">
           <EditInvoiceForm
             id={row.id}
             start={{
@@ -261,13 +261,13 @@ export default async function InvoicePage({
               pdf_url: row.pdf_url ?? "",
             }}
           />
-        </Card>
+        </Section>
       ) : null}
       {access === "write" && (isUnsent(row) || row.status === "sent") ? (
-        <Card title="Void">
+        <Section id="invoice-void" title="Void">
           <VoidInvoiceForm id={row.id} />
-        </Card>
+        </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

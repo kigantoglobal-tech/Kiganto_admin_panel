@@ -44,10 +44,7 @@ export function UpdatesList({
     );
   }
   return (
-    <ul
-      aria-label="Updates"
-      className="min-h-0 flex-1 overflow-y-auto border-t"
-    >
+    <ul aria-label="Updates" className="min-h-0 flex-1 overflow-y-auto">
       {lines.map((line) => {
         const when = formatRelative(line.newest.created_at);
         return (

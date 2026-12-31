@@ -9,7 +9,7 @@ import { SAVED_BEFORE_RULE } from "@/lib/once";
 
 export type BrandKind = "client" | "internal";
 
-/** An internal brand is Kiganto's own: tracked like a client, never billed. TODO(Q-14): default list and treatment. */
+/** An internal brand is Kiganto's own: tracked like a client, never billed. Q-14: the company's own branches. */
 export function isInternal(kind: string): boolean {
   return kind === "internal";
 }
@@ -19,56 +19,116 @@ export interface BrandTab {
   label: string;
 }
 
-/**
- * The tabs of docs/09 §3 in their order. `built` turns a tab on: a later task
- * flips it and adds the panel in [slug]/page.tsx. `clientOnly` tabs never
- * show for an internal brand.
- */
-const TABS: readonly (BrandTab & { built: boolean; clientOnly?: boolean })[] = [
-  { id: "overview", label: "Overview", built: true },
-  { id: "work", label: "Work", built: true },
-  { id: "content", label: "Content", built: true },
-  { id: "ads", label: "Ads", built: true }, // P3-T04
-  { id: "seo", label: "SEO", built: true },
-  { id: "influencers", label: "Influencers", built: true },
-  { id: "studio", label: "Studio", built: true },
-  { id: "competitors", label: "Competitors", built: true }, // P3-T10
-  { id: "budget", label: "Budget plan", built: true }, // P3-T10
-  { id: "reports", label: "Reports", built: true, clientOnly: true }, // P3-T09
-  { id: "billing", label: "Billing", built: true, clientOnly: true },
-  { id: "links", label: "Files and links", built: true },
-  { id: "history", label: "History", built: true },
-];
+/** The five tabs of a brand (prototype P:743). */
+const GROUPS = [
+  { id: "overview", label: "Overview" },
+  { id: "scope", label: "Services and scope" },
+  { id: "competitors", label: "Competitors and channels" },
+  { id: "budget", label: "Budget plan" },
+  { id: "history", label: "History" },
+] as const;
+type Group = (typeof GROUPS)[number]["id"];
 
 /**
- * The tabs a brand of this kind has; `all` includes the ones not built yet
- * (tests). `hidden`: tabs this person does not get (Billing, by role).
+ * What stands under a tab. The id is the `?tab=` of the address: alerts,
+ * messages, bookmarks and other pages use these, so an id is never taken away.
+ * `department`: the part is for brands that buy a service of that team (S-13);
+ * `clientOnly` parts never show for an internal brand.
  */
-export function brandTabs(
-  kind: string,
-  all = false,
-  hidden: readonly string[] = [],
-): BrandTab[] {
-  return TABS.filter(
-    (tab) =>
-      (all || tab.built) &&
-      !(tab.clientOnly && isInternal(kind)) &&
-      !hidden.includes(tab.id),
-  ).map(({ id, label }) => ({ id, label }));
+const PARTS: readonly (BrandTab & {
+  group: Group;
+  department?: string;
+  clientOnly?: boolean;
+})[] = [
+  { id: "overview", label: "Overview", group: "overview" },
+  { id: "scope", label: "Scope and this month", group: "scope" },
+  { id: "work", label: "Work", group: "scope" },
+  {
+    id: "content",
+    label: "Content",
+    group: "scope",
+    department: "social_media",
+  },
+  { id: "ads", label: "Ads", group: "scope", department: "performance_ads" },
+  { id: "seo", label: "SEO", group: "scope", department: "seo" },
+  {
+    id: "influencers",
+    label: "Influencers",
+    group: "scope",
+    department: "influencer",
+  },
+  { id: "studio", label: "Studio", group: "scope", department: "studio" },
+  { id: "billing", label: "Billing", group: "scope", clientOnly: true },
+  {
+    id: "competitors",
+    label: "Competitors and channels",
+    group: "competitors",
+  },
+  { id: "budget", label: "Budget plan", group: "budget" },
+  { id: "history", label: "History", group: "history" },
+  { id: "reports", label: "Reports", group: "history", clientOnly: true },
+];
+
+/** The five tabs. Each one opens its first part, which everybody who opens the brand has. */
+export function brandTabs(): BrandTab[] {
+  return GROUPS.map(({ id, label }) => ({ id, label }));
+}
+
+const offered = (kind: string, hidden: readonly string[]) =>
+  PARTS.filter(
+    (part) =>
+      !(part.clientOnly && isInternal(kind)) && !hidden.includes(part.id),
+  );
+
+/** The tab a part stands under. */
+export function groupOf(part: string): string {
+  return PARTS.find((one) => one.id === part)?.group ?? "overview";
 }
 
 /**
- * The tab to show. A link with work dates and no tab (P1-T26 links) opens
- * Work; an unknown tab, or one this brand does not have, opens Overview.
+ * The parts beside the one on screen; none when it stands alone. `hidden`:
+ * parts this person does not get, by role. `others` are the parts of teams
+ * this brand buys nothing from (`departments`: the ones it does buy from; null
+ * when that is not known, then nothing is set apart).
+ */
+export function brandParts(
+  kind: string,
+  current: string,
+  hidden: readonly string[] = [],
+  departments: readonly string[] | null = null,
+): { parts: BrandTab[]; others: BrandTab[] } {
+  const group = groupOf(current);
+  const all = offered(kind, hidden).filter((part) => part.group === group);
+  if (all.length < 2) return { parts: [], others: [] };
+  const apart = (part: (typeof PARTS)[number]) =>
+    departments !== null &&
+    departments.length > 0 &&
+    part.department !== undefined &&
+    part.id !== current &&
+    !departments.includes(part.department);
+  const plain = ({ id, label }: BrandTab) => ({ id, label });
+  return {
+    parts: all.filter((part) => !apart(part)).map(plain),
+    others: all.filter(apart).map(plain),
+  };
+}
+
+/**
+ * The part to show. A link to a line of the SOW opens Services and scope, one
+ * with work dates and no tab Work (P1-T26), and the old "Files and links" is
+ * Quick access on Overview now. An unknown part, or one this person or brand
+ * does not have, opens Overview.
  */
 export function pickTab(
   kind: string,
   tab: string | undefined,
-  hasWorkDates: boolean,
+  link: { workDates?: boolean; line?: boolean } = {},
   hidden: readonly string[] = [],
 ): string {
-  const wanted = tab ?? (hasWorkDates ? "work" : "overview");
-  return brandTabs(kind, false, hidden).some((t) => t.id === wanted)
+  // Lines of the SOW stood on Overview before.
+  if (link.line && (tab ?? "overview") === "overview") return "scope";
+  const wanted = tab ?? (link.workDates ? "work" : "overview");
+  return offered(kind, hidden).some((part) => part.id === wanted)
     ? wanted
     : "overview";
 }
@@ -105,7 +165,11 @@ export function isHttpsAddress(value: string): boolean {
   return /^https:\/\/[^/?#@\s\\]+([/?#]\S*)?$/i.test(value);
 }
 
-/** Roles that assign people to brands in their own area (docs/04 §3 note 4). */
+/**
+ * Roles that assign people to brands in their own area (docs/04 §3 note 4).
+ * For them the page asks the database person by person what to offer
+ * (loadTeamChoices), instead of offering everybody and refusing some.
+ */
 const AREA_ROLES: readonly AppRole[] = [
   "operations_head",
   "digital_marketing_head",

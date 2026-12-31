@@ -83,6 +83,14 @@ describe("CommandPalette", () => {
     expect(searchRecords).not.toHaveBeenCalled();
   });
 
+  it("finds Social media by the name of its page, the content calendar", () => {
+    const { input } = renderPalette();
+    fireEvent.change(input, { target: { value: "content" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/^Social media.*Content calendar$/),
+    ]);
+  });
+
   it("filters pages at once and asks the server only from 2 letters, after a pause", async () => {
     searchRecords.mockResolvedValue({ status: "ok", results: [] });
     const { input } = renderPalette();
@@ -167,6 +175,7 @@ describe("CommandPalette", () => {
       ...everyone,
       "Keyboard shortcuts",
     ]);
+    expect(labels("sales_head")[0]).toBe("New task");
     // HR files no task; the Business Head and the Founder owe no update.
     expect(labels("hr")).toEqual([
       "Write daily update",

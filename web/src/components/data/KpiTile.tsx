@@ -1,64 +1,42 @@
 "use client";
 
-import Link from "next/link";
-import { useId, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  CADENCE_WORD,
+  barPercent,
   earlierRole,
-  isIncomplete,
+  footText,
+  howOften,
   type KpiRow,
-  kpiHref,
-  linePath,
-  measuredText,
   NO_VALUE,
-  openUntil,
-  type PastPeriod,
-  periodText,
-  reasonOf,
   type Scope,
   splitGroups,
   stateOf,
-  targetText,
-  trendText,
+  tileState,
+  tileText,
   verdictOf,
 } from "@/app/(app)/kpis/_lib/model";
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import type { Tone } from "@/lib/enums";
-import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Bar } from "./Bar";
+import { Chip } from "./Chip";
+import { KpiWindow } from "./KpiWindow";
 
-const TONE: Readonly<Record<Tone, string>> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-  info: "text-status-info border-status-info/40",
-  neutral: "text-muted-foreground border-border",
-};
-
-/** How many kinds of a KPI with several numbers fit on its tile; its page has them all. */
+/** How many kinds of a KPI with several numbers fit on its tile; its window has them all. */
 const SPLIT_LINES = 3;
 
-/** A word in a chip, as StatusChip shows an enum: the word says it, the colour only helps. */
+/** A word about a KPI in a chip: the word says it, the colour only helps. */
 export function KpiChip({ label, tone }: { label: string; tone: Tone }) {
-  return (
-    <span
-      className={cn(
-        "bg-card inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap",
-        TONE[tone],
-      )}
-    >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {label}
-    </span>
-  );
+  return <Chip tone={tone}>{label}</Chip>;
 }
 
 /**
- * One KPI on a scorecard (docs/09 §5): the value with its period, target,
- * weight and trend, and how sure it is. The speech bubble in the corner opens
- * this KPI's chat; clicking the tile opens "How it is measured" (N19), with
- * the way to its own page. Missing is said in words, never shown as 0 (G-10).
+ * One KPI on a scorecard (docs/09 §5), as in the prototype: its name and how
+ * often it is looked at, the number, a bar for a percentage, and what the
+ * number is made of. The tile opens a window with how it is measured (N19);
+ * the speech bubble in the corner opens this KPI's chat. Missing is said in
+ * words, never shown as 0 (G-10).
  */
 export function KpiTile({
   row,
@@ -75,100 +53,102 @@ export function KpiTile({
   finished?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const panel = useId();
+  const button = useRef<HTMLButtonElement>(null);
   const state = stateOf(row);
   const verdict = verdictOf(row);
-  const trend = trendText(row);
   const split = splitGroups(row);
-  const until = openUntil(row);
   const earlier = earlierRole(row);
-  const reason = reasonOf(row);
-  const anchor = keyId({
-    recordType: "kpi",
-    recordId: scope.id,
-    pageKey: null,
-    anchor: `kpi:${row.code}`,
-  });
+  const foot = footText(row);
+  const now = tileState(row);
   // The company has no remarks: a KPI remark hangs on a person, a department or a unit.
   const remarks = scope.id !== null && !row.hidden;
   return (
     <li
-      className="bg-card relative rounded-xl border"
-      data-remark-anchor={anchor}
+      className="group/badge relative min-w-0"
+      data-remark-anchor={keyId({
+        recordType: "kpi",
+        recordId: scope.id,
+        pageKey: null,
+        anchor: `kpi:${row.code}`,
+      })}
       data-kpi-tile={row.code}
     >
       <button
+        ref={button}
         type="button"
-        aria-expanded={open}
-        aria-controls={panel}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full flex-col gap-1 rounded-xl p-4 pr-14 text-left hover:bg-[var(--s3)]"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="bg-card hover:border-line hover:bg-surface-2 flex h-full w-full flex-col gap-2 rounded-xl border p-4 text-left transition-colors"
       >
-        <span className="text-muted-foreground text-xs">{row.code}</span>
-        <span className="text-sm font-semibold">{row.name}</span>
-        {earlier ? <span className="text-xs">{earlier}</span> : null}
-        <span className="flex w-full items-end justify-between gap-3">
+        <span
+          className={cn(
+            "flex w-full items-start justify-between gap-2",
+            remarks && "pr-9",
+          )}
+        >
+          <span className="text-soft min-h-10 min-w-0 text-[13px] leading-5 font-medium wrap-anywhere">
+            {row.name}
+          </span>
+          <span className="bg-accent text-muted-foreground shrink-0 rounded-full border px-2 text-[11px] leading-[18px]">
+            {howOften(row)}
+          </span>
+        </span>
+        {state === "split" ? (
+          <span className="flex min-h-11 flex-col justify-end gap-0.5 text-sm">
+            {split.slice(0, SPLIT_LINES).map((group) => (
+              <span key={group.key}>
+                {group.label}: {group.parts[0].label.toLowerCase()}{" "}
+                <span className="font-semibold tabular-nums">
+                  {group.parts[0].value}
+                </span>
+              </span>
+            ))}
+            {split.length > SPLIT_LINES ? (
+              <span className="text-muted-foreground text-xs">
+                and {split.length - SPLIT_LINES} more
+              </span>
+            ) : null}
+          </span>
+        ) : (
           <span
             className={cn(
-              "text-lg font-semibold tabular-nums",
-              row.actual === null &&
-                "text-muted-foreground text-sm font-normal",
+              "flex min-h-11 items-center",
+              row.actual === null
+                ? "text-muted-foreground text-base font-medium"
+                : "text-[30px] leading-none font-semibold tracking-[-1px] tabular-nums",
             )}
           >
-            {row.actual === null
-              ? NO_VALUE[state]
-              : measuredText(
-                  row.actual,
-                  row.unit,
-                  row.numerator,
-                  row.denominator,
-                )}
+            {row.actual === null ? NO_VALUE[state] : tileText(row)}
           </span>
-          <Sparkline past={row.past} />
-        </span>
-        {split.slice(0, SPLIT_LINES).map((group) => (
-          <span key={group.key} className="text-xs">
-            {group.label}: {group.parts[0].label.toLowerCase()}{" "}
-            <span className="font-semibold tabular-nums">
-              {group.parts[0].value}
-            </span>
-          </span>
-        ))}
-        {split.length > SPLIT_LINES ? (
-          <span className="text-xs">
-            and {split.length - SPLIT_LINES} more on its page
-          </span>
-        ) : null}
-        {row.actual !== null && state === "failed" ? (
-          <span className="text-xs">{NO_VALUE.failed}</span>
-        ) : null}
-        {isIncomplete(row) && (row.actual !== null || state === "split") ? (
-          <span className="text-xs">{NO_VALUE.incomplete}</span>
-        ) : null}
-        {verdict ? (
-          <span className="mt-0.5">
+        )}
+        <Bar percent={barPercent(row)} className="h-1 w-full rounded-[2px]" />
+        {earlier ? <span className="text-xs">{earlier}</span> : null}
+        {/* On target needs no chip; tracking only and no target are in the window. */}
+        {verdict?.tone === "attention" ? (
+          <span>
             <KpiChip {...verdict} />
           </span>
         ) : null}
-        <span className="text-tertiary text-xs">
-          {CADENCE_WORD[row.cadence]}
-          {row.period_start && row.period_end
-            ? ` · ${periodText(row.period_start, row.period_end)}`
-            : ""}
-          {row.running ? " · still running" : ""}
+        <span className="text-muted-foreground mt-auto flex w-full items-end justify-between gap-3 text-xs">
+          <span className="min-w-0 wrap-anywhere">{foot}</span>
+          {now ? (
+            <span
+              className={cn(
+                "shrink-0",
+                now.tone === "live" && "text-link font-medium",
+                now.tone === "attention" && "text-status-attention font-medium",
+              )}
+            >
+              {now.tone === "live" ? (
+                <span
+                  aria-hidden="true"
+                  className="bg-primary mr-1 inline-block size-1.5 rounded-full align-middle"
+                />
+              ) : null}
+              {now.label}
+            </span>
+          ) : null}
         </span>
-        {until ? (
-          <span className="text-xs">
-            Can still change until {formatDate(until)}
-          </span>
-        ) : null}
-        {row.hidden ? null : (
-          <span className="text-tertiary text-xs">
-            {state === "split" ? "Not compared with a target" : targetText(row)}
-            {row.weight === null ? " · no weight" : ` · weight ${row.weight}`}
-          </span>
-        )}
-        {trend ? <span className="text-tertiary text-xs">{trend}</span> : null}
       </button>
       {remarks ? (
         <KpiRemarkButton
@@ -176,65 +156,18 @@ export function KpiTile({
           code={row.code}
           label={`${row.name} · ${ownerName}`}
           startPageKey={pageKey}
-          className="absolute top-3 right-3"
+          className="absolute top-2.5 right-2.5"
         />
       ) : null}
-      {open ? (
-        <div
-          id={panel}
-          className="flex flex-col gap-2 border-t px-4 py-3 text-sm"
-        >
-          <p className="font-medium">How it is measured</p>
-          <p className="text-muted-foreground">{row.formula}</p>
-          {reason ? <p>{reason}</p> : null}
-          {row.computed_at ? (
-            <p className="text-tertiary text-xs">
-              Calculated {formatDateTime(row.computed_at)}
-            </p>
-          ) : null}
-          {row.hidden ? null : (
-            <p>
-              <Link
-                href={kpiHref(row.code, scope, { finished })}
-                aria-label={`What ${row.name} was counted from, and how it changed`}
-                className="text-link font-medium underline underline-offset-4"
-              >
-                What it was counted from, and how it changed
-              </Link>
-            </p>
-          )}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-/** The last periods as a thin line. Decoration: the words beside it and the page's table say the same. */
-function Sparkline({ past }: { past: readonly PastPeriod[] }) {
-  const values = past.map((p) => p.value);
-  const known = values.filter((v): v is number => v !== null);
-  if (known.length < 2) return null;
-  const [w, h] = [64, 20];
-  const min = Math.min(...known);
-  const span = Math.max(...known) - min || 1;
-  const x = (i: number) => 2 + (i * (w - 4)) / (values.length - 1);
-  const y = (v: number) => h - 2 - ((v - min) / span) * (h - 4);
-  return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      width={w}
-      height={h}
-      aria-hidden="true"
-      className="text-link shrink-0"
-    >
-      <path
-        d={linePath(past, (p) => p.value, x, y)}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      <KpiWindow
+        row={row}
+        scope={scope}
+        ownerName={ownerName}
+        finished={finished}
+        open={open}
+        opener={button}
+        onClose={() => setOpen(false)}
       />
-    </svg>
+    </li>
   );
 }

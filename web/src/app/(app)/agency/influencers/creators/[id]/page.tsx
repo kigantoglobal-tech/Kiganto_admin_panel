@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
@@ -20,9 +22,7 @@ import {
   NotAvailable,
   OutLink,
   pageAnchor,
-  PageTitle,
   RightsUnknown,
-  Section,
   TextChip,
 } from "../../_components/parts";
 import {
@@ -109,7 +109,7 @@ function OutreachItem({
   return (
     <li
       data-outreach={row.id}
-      className="flex flex-col gap-2 p-3 text-sm wrap-anywhere"
+      className="flex flex-col gap-2 py-3 text-sm wrap-anywhere first:pt-0"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -187,23 +187,25 @@ export default async function CreatorPage({
     rights.edit && outreach ? await loadChangeable(id, outreach) : [];
 
   return (
-    <div className="flex flex-col gap-8" data-remark-anchor={pageAnchor(id)}>
-      <div className="flex flex-col gap-4">
-        <div>
+    <Page data-remark-anchor={pageAnchor(id)}>
+      <PageHead
+        above={
           <BackLink href="/agency/influencers?tab=creators">
             Back to creators
           </BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{creator.name}</PageTitle>
-            {creator.status === "do_not_use" ? (
-              <TextChip tone="critical">Do not use</TextChip>
-            ) : null}
-            {rights.remarks ? (
-              <CreatorBadge id={id} name={creator.name} />
-            ) : null}
-          </div>
+        }
+        title={creator.name}
+        lede={`${creator.handle} on ${enumLabel("social_platform", creator.platform)}. ${creator.sector?.name ?? "Sector not recorded"}, ${creator.city ?? "city not recorded"}.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {creator.status === "do_not_use" ? (
+            <TextChip tone="critical">Do not use</TextChip>
+          ) : null}
+          {rights.remarks ? <CreatorBadge id={id} name={creator.name} /> : null}
         </div>
-        {known ? null : <RightsUnknown />}
+      </PageHead>
+      {known ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             ["Handle", creator.handle],
@@ -244,7 +246,7 @@ export default async function CreatorPage({
             ],
           ]}
         />
-      </div>
+      </Card>
 
       <Section id="creator-contact" title="Contact details">
         {contact === null ? (
@@ -274,7 +276,7 @@ export default async function CreatorPage({
         )}
       </Section>
 
-      <Section id="creator-campaigns" title="Campaigns">
+      <Section id="creator-campaigns" title="Campaigns" card={false}>
         {entries === null ? (
           <ErrorState description="The campaigns could not be loaded. Try again in a moment." />
         ) : entries.length === 0 ? (
@@ -301,10 +303,7 @@ export default async function CreatorPage({
               follow-up.
             </EmptyState>
           ) : (
-            <ul
-              aria-label="Outreach log"
-              className="flex max-w-2xl flex-col divide-y rounded-xl border"
-            >
+            <ul aria-label="Outreach log" className="flex flex-col divide-y">
               {outreach.map((row) => (
                 <OutreachItem
                   key={row.id}
@@ -364,6 +363,6 @@ export default async function CreatorPage({
           <AssessmentForm id={id} start={assessStart(creator)} />
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

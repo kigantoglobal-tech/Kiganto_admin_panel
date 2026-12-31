@@ -6,7 +6,7 @@
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday, no holidays. Fixtures are fictional
 -- and rolled back; triggers are off while they are written, so the times below are the times stored.
 begin;
-select plan(196);
+select plan(191);
 -- This file is about the rules, not about today's defaults: it brings its own times, as if they had always been so
 -- (without an entry in the audit log, where a KPI looks up what a setting was).
 set local session_replication_role = replica;
@@ -281,7 +281,6 @@ select is(pg_temp.got('SOP-02'), '13/15 86.67 [15] complete', 'SOP-02: 13 of 15'
 select is(pg_temp.got('SOP-03'), '1/7 14.29 [7] complete', 'SOP-03: 1 of 7 new leads is a duplicate');
 -- Due in the week: D1, D3 (no owner), K3, Q1; not K4 (in nurture) or DI. D5 is contacted and has no date.
 select is(pg_temp.got('SOP-04'), '3/5 60 [5] complete', 'SOP-04: 3 of 5 follow-ups have an owner and a date');
-select is(pg_temp.got('SOP-05'), '1/1 100 [1] complete', 'SOP-05: the summary was in time');
 
 -- Held by an Account Manager: K1a, K2a (form on the 6th), K4a (never), K5b, K6b (no owner: the deal's, at 23:59), K7b. K3a was
 -- held by a sales executive.
@@ -332,12 +331,12 @@ select is(pg_temp.got('AM-10', 'am2'), '1/2 50 [3] complete', 'AM-10: W2 and W4'
 
 -- The Head of Sales and Sales Operations read the company's numbers on their own scorecards.
 select is_empty($$ select v.code from unnest('{SAL-01,SAL-02,SAL-03,SAL-04,SAL-05,SAL-06,SAL-07}'::text[]) v(code) where pg_temp.got(v.code) <> pg_temp.got(v.code, 'role:sales_head')
-                   union all select v.code from unnest('{SOP-01,SOP-02,SOP-03,SOP-04,SOP-05}'::text[]) v(code) where pg_temp.got(v.code) <> pg_temp.got(v.code, 'ops') $$,
+                   union all select v.code from unnest('{SOP-01,SOP-02,SOP-03,SOP-04}'::text[]) v(code) where pg_temp.got(v.code) <> pg_temp.got(v.code, 'ops') $$,
   'SAL-01 to 07 and SOP: the person''s row is the company''s');
 
 -- ---- nothing recorded yet, and nothing due ---------------------------------------------------------------
 select is_empty($$ select d.code || ' ' || pg_temp.got(d.code, 'company', '[2023-01-01,2023-01-31]') from public.kpi_definitions d
-                   where d.code ~ '^(SAL|SOP|AM)-' and d.code <> 'SOP-05' and pg_temp.got(d.code, 'company', '[2023-01-01,2023-01-31]') <> '-/- - [0] incomplete' $$,
+                   where d.code ~ '^(SAL|SOP|AM)-' and not d.retired and pg_temp.got(d.code, 'company', '[2023-01-01,2023-01-31]') <> '-/- - [0] incomplete' $$,
   'before anything was recorded: no number, and not complete');
 select is_empty($$ select v.code || ' ' || pg_temp.got(v.code, 'company', '[2025-08-01,2025-08-31]')
                    from unnest('{SAL-02,SAL-03,SAL-04,SAL-05,SOP-01,SOP-03,AM-01,AM-02,AM-03,AM-04,AM-07,AM-10}'::text[]) v(code)
@@ -363,11 +362,6 @@ select is(pg_temp.after($$update public.opportunities set owner_assigned_at = nu
 select is(pg_temp.after($$delete from public.opportunities$$, 'SOP-02'), '-/- - [0] incomplete', 'SOP-02: no deals at all');
 select is(pg_temp.after($$delete from public.opportunities$$, 'SOP-03'), '-/- - [0] incomplete', 'SOP-03: the same');
 select is(pg_temp.after($$delete from public.opportunities$$, 'SOP-04'), '-/- - [0] incomplete', 'SOP-04: the same');
-select is(pg_temp.after($$update public.department_summaries set is_late = null$$, 'SOP-05'), '-/- - [0] incomplete', 'SOP-05: a summary that does not say whether it was late');
-select is(pg_temp.after($$update public.department_summaries set is_late = true$$, 'SOP-05'), '0/1 0 [1] complete', 'SOP-05: a late one is a real 0');
-select is(pg_temp.after($$update public.department_summaries set submitted_at = null, submitted_by = null$$, 'SOP-05'), '0/1 0 [1] complete', 'SOP-05: none sent, by a department with a Team Lead: a miss');
-select is(pg_temp.after($$update public.department_summaries set submitted_at = null, submitted_by = null; update public.departments set lead_person_id = null where code = 'sales_ops'$$, 'SOP-05'),
-  '-/- - [0] incomplete', 'SOP-05: no Team Lead, so nobody could send one: not a miss');
 select is(pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-01'), '3/5 60 [5] incomplete', 'AM-01: a call held at an unknown time');
 select is(pg_temp.after($$update public.calls set notes_complete = null where id = pg_temp.i('K1a')$$, 'AM-02'), '1/2 50 [2] incomplete', 'AM-02: a form nobody checked');
 select is(pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-03', 'am1'), '1/1 100 [1] incomplete', 'AM-03: a C1 at an unknown time');
@@ -383,10 +377,10 @@ select is(pg_temp.after($$update public.invoices set sent_on = null where id = p
 select is(pg_temp.after($$update public.sows set signed_on = null where id = pg_temp.i('Z1')$$, 'AM-10'), '1/2 50 [3] incomplete', 'AM-10: signed on an unknown day');
 
 -- =====================================================================================================
--- Edits made today change no finished period. Each edit, all 23 KPIs, every row.
+-- Edits made today change no finished period. Each edit, all 22 KPIs, every row.
 -- =====================================================================================================
 create temp table base on commit drop as select * from pg_temp.all_rows();
-select is((select count(*)::int from base where t like '%person%'), 23, 'all 23 KPIs have rows to compare');
+select is((select count(*)::int from base where t like '%person%'), 22, 'all 22 KPIs have rows to compare');
 select is(pg_temp.moved($$select 1$$), 'none', 'and nothing moves by itself');
 create function pg_temp.edits(p_table text, p_set text, p_where text default 'true') returns text language sql as $$
   select pg_temp.moved(format('select pg_temp.edit(%L, %L, %L)', p_table, p_set, p_where)) $$;
@@ -631,12 +625,12 @@ select is(pg_temp.moved($$update public.settings set value = '{"start": "11:00",
 select is(array[pg_temp.after($$update public.opportunities set first_contacted_at = null where id = pg_temp.i('D7')$$, 'SAL-02', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'SAL-03', 'why'),
                 pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PK5')$$, 'SAL-04', 'why'), pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PK5')$$, 'SAL-05', 'why'),
                 pg_temp.after($$update public.contracts set pricing_model = 'performance', monthly_fee = null, one_time_fee = null where id = pg_temp.i('S1')$$, 'SAL-06', 'why'),
-                pg_temp.after($$update public.department_summaries set is_late = null$$, 'SOP-05', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-01', 'why'),
+                pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-01', 'why'),
                 pg_temp.after($$update public.calls set notes_complete = null where id = pg_temp.i('K1a')$$, 'AM-02', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-03', 'why'),
                 pg_temp.after($$update public.proposals set brief_sent_at = null$$, 'AM-04', 'why'), pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PQ1')$$, 'AM-05', 'why'),
                 pg_temp.after($$update public.client_issues set due_at = null where id = pg_temp.i('I1')$$, 'AM-07', 'why'), pg_temp.after($$update public.brands set next_review_on = null$$, 'AM-08', 'why'),
                 pg_temp.after($$update public.invoices set sent_on = null where id = pg_temp.i('N1')$$, 'AM-09', 'why'), pg_temp.after($$update public.sows set signed_on = null where id = pg_temp.i('Z1')$$, 'AM-10', 'why')],
-  array['not_counted:no_contact_time=1', 'not_counted:no_call_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_contract_value=1', 'not_counted:no_late_mark=1', 'not_counted:no_call_time=1',
+  array['not_counted:no_contact_time=1', 'not_counted:no_call_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_contract_value=1', 'not_counted:no_call_time=1',
         'not_counted:form_not_checked=1', 'not_counted:no_call_time=1', 'not_counted:no_brief_recorded=2', 'not_counted:no_sent_time=1', 'not_counted:no_due_time=1', 'not_counted:no_review_date=4', 'not_counted:no_sent_day=1',
         'not_counted:no_signing_day=1'], 'L-2: every incomplete row says what is missing');
 create function pg_temp.spam(p_code text, p_at text) returns text language sql as $$

@@ -52,8 +52,14 @@ const ROW = {
   instructions: null as string | null,
   due_time: null as string | null,
   starts_on: null as string | null,
+  gives_to: "lead" as const,
+  person_id: null as string | null,
+  for_role: null as string | null,
 };
 const NONE = {
+  gives_to: "lead",
+  person_id: null,
+  for_role: null,
   brand_id: null,
   instructions: null,
   due_time: null,
@@ -67,7 +73,10 @@ const input = (over: Partial<TemplateInput> = {}): TemplateInput => ({
   id: ID,
   seen: startOf(ROW).version,
   name: "Report",
+  gives: "lead",
   department: DEPT,
+  person: "",
+  role: "",
   service: "",
   when: "kept",
   days: [],
@@ -114,6 +123,39 @@ describe("adding recurring work", () => {
         active: true,
       },
     ]);
+  });
+
+  it("stores who gets it, and nothing another choice left in the form", async () => {
+    const left = { person: ID, role: "finance" as const, brand: ID };
+    for (const [gives, want] of [
+      ["lead", { person_id: null, for_role: null, brand_id: ID }],
+      ["person", { person_id: ID, for_role: null, brand_id: ID }],
+      ["role", { person_id: null, for_role: "finance", brand_id: null }],
+      ["brand_managers", { person_id: null, for_role: null, brand_id: null }],
+    ] as const) {
+      db.calls = [];
+      db.answers = [{ data: [{ id: ID }], error: null }];
+      await expect(saveTemplate({ ...fresh, ...left, gives })).rejects.toThrow(
+        "REDIRECT",
+      );
+      expect(sent("insert")[0]).toMatchObject({ gives_to: gives, ...want });
+    }
+  });
+
+  it("puts a refusal about who gets it beside its field", async () => {
+    db.answers = [
+      {
+        data: null,
+        error: {
+          code: "22023",
+          details: "person_id",
+          message: "Choose somebody of this department",
+        },
+      },
+    ];
+    expect(
+      (await saveTemplate({ ...fresh, gives: "person", person: ID })).fields,
+    ).toEqual({ person: "Choose somebody of this department." });
   });
 
   it("a refusal of the database is said in plain words, never in its own", async () => {

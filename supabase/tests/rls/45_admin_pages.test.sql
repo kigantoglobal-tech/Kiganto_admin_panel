@@ -2,7 +2,7 @@
 -- values and alert thresholds, the three page functions, the reply-by setting and the indexes of the log.
 -- 01 Founder, 02 Business Head, 09 Team Lead, 14 Portal Admin (seed). Everything is rolled back.
 begin;
-select plan(92);
+select plan(93);
 -- This file is about the rules, not about today's defaults: it brings its own times.
 update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"19:00"'),
   ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
@@ -87,6 +87,10 @@ select ok(pg_temp.put(1, 'weekly_summary_due', '{"weekday": 7, "time": "23:31"}'
 select is(pg_temp.put(1, 'weekly_summary_due', '{"weekday": 6, "time": "23:59"}'), 'ok 1', 'weekly summary: any other day has a next one');
 select is(pg_temp.put(1, 'weekly_summary_due', '{"weekday": 7, "time": "23:30"}'), 'ok 1', 'weekly summary: the latest time there is');
 select is(pg_temp.put(1, 'review_sla_working_days', '0'), '22023 The value must be a whole number from 1 to 20 working days.', 'number: the limits');
+-- P5-GLUE: the days to replace a tired ad (KPI STU-08) are a placeholder until the user says the number.
+select is(array(select pg_temp.put(w, 'creative_replacement_working_days', v) from (values (1, 1, '0'), (2, 1, '61'), (3, 1, '7'), (4, 2, '5'), (5, 9, '7'), (6, 14, '7')) x(n, w, v) order by n),
+  array['22023 The value must be a whole number from 1 to 60 working days.', '22023 The value must be a whole number from 1 to 60 working days.', 'ok 1', 'ok 1', 'ok 0', 'ok 0'],
+  'time to replace a tired ad: the Founder and the Business Head change it, 1 to 60 working days; no Team Lead and not the Portal Admin');
 select is(pg_temp.put(1, 'review_sla_working_days', '1.5'), '22023 The value must be a whole number from 1 to 20 working days.', 'number: whole');
 select is(pg_temp.put(1, 'notification_email_delay_min', '120.0'), '22023 The value must be a whole number from 0 to 1440 minutes.',
           'number: digits only; the sender could not read 120.0 and used 30');
@@ -199,7 +203,7 @@ select is(pg_temp.val(9, 'select count(*)::text from public.alert_rules_state()'
 select is(pg_temp.val(1, 'select string_agg(table_name || ''.'' || column_name, '','' order by table_name, column_name) from public.audit_coverage() where kind = ''hidden'' and table_name in (''people'', ''people_costs'', ''brand_contacts'')'),
           'brand_contacts.email,brand_contacts.phone,people.auth_user_id,people_costs.monthly_cost', 'coverage: the hidden columns by name');
 select is(pg_temp.val(1, 'select string_agg(table_name || ''.'' || column_name, '','' order by table_name) from public.audit_coverage() where kind = ''ignored'''),
-          'alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,thread_participants.last_read_at', 'coverage: the columns that are not recorded');
+          'alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,sheet_files.busy_until,sheet_files.channel_id,sheet_files.channel_until,sheet_files.error,sheet_files.fails,sheet_files.last_change_at,sheet_files.last_ok_at,sheet_files.next_look_at,sheet_files.prepare,sheet_files.run_id,sheet_files.share_note,sheet_files.share_warning,sheet_files.shared,sheet_files.title,sheet_files.touched_at,sheet_files.updated_at,sheet_tabs.content_hash,sheet_tabs.header,sheet_tabs.laid_out,sheet_tabs.lists_hash,sheet_tabs.notes,sheet_tabs.preview,sheet_tabs.rows_total,sheet_tabs.saved_at,sheet_tabs.title,sheet_tabs.tried_at,sheet_tabs.updated_at,thread_participants.last_read_at', 'coverage: the columns that are not recorded');
 select is(pg_temp.val(14, 'select string_agg(table_name, '','' order by table_name) from public.audit_coverage() where kind = ''table'''),
           array_to_string(private.portal_admin_audit_tables(), ','), 'coverage: the Portal Admin, its configuration tables');
 select is(pg_temp.val(9, 'select count(*)::text from public.audit_coverage()'), '0', 'coverage: nothing for a Team Lead');

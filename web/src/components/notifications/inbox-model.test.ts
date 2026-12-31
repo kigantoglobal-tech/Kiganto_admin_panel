@@ -128,6 +128,7 @@ describe("inbox rows", () => {
     expect(filterCounts(rows)).toEqual({
       all: 3,
       unread: 1,
+      people: 0,
       waiting: 1,
       raised: 1,
       overdue: 1,

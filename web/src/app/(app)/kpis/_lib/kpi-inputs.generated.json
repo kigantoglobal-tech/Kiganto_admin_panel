@@ -1,6 +1,41 @@
 {
  "generated_by": "spec/spec.py. Do not edit by hand.",
  "columns": {
+  "access_requests.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "access_requests.status": {
+   "meaning": "Decision",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Founder",
+    "Business Head"
+   ]
+  },
+  "ad_accounts.archived_at": {
+   "meaning": "When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "ad_accounts.connection_status": {
+   "meaning": "Health of the link",
+   "filled_by": [
+    "System (computed or set automatically)",
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_accounts.daily_cap": {
+   "meaning": "Daily spend cap (paise); alerts at 85% and 100%",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Digital Marketing Head (Agency)"
+   ]
+  },
   "ad_accounts.monthly_budget": {
    "meaning": "Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there",
    "filled_by": [
@@ -55,6 +90,19 @@
     "Team Lead (department head)"
    ]
   },
+  "ad_creatives.fatigued": {
+   "meaning": "frequency_7d > 3.5 and ctr_change_pct < -30 (settings)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "ad_creatives.status": {
+   "meaning": "active, paused",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
   "ad_metrics_daily.leads": {
    "meaning": "Platform leads",
    "filled_by": [
@@ -96,6 +144,18 @@
     "Google Ads API sync"
    ]
   },
+  "alerts.first_seen_at": {
+   "meaning": "Raised",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "alerts.resolved_at": {
+   "meaning": "Cleared",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
   "blockers.created_at": {
    "meaning": "Created",
    "filled_by": [
@@ -121,6 +181,12 @@
     "Team Lead (department head)"
    ]
   },
+  "blockers.raised_by": {
+   "meaning": "Who raised it",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
   "blockers.review_on": {
    "meaning": "Next review",
    "filled_by": [
@@ -136,6 +202,13 @@
   "blockers.status": {
    "meaning": "open, resolved",
    "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.task_id": {
+   "meaning": "Task (optional)",
+   "filled_by": [
+    "Employee",
     "Team Lead (department head)"
    ]
   },
@@ -323,6 +396,12 @@
     "System (computed or set automatically)"
    ]
   },
+  "client_issues.owner_id": {
+   "meaning": "Who answers",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
   "client_issues.resolved_at": {
    "meaning": "Closed",
    "filled_by": [
@@ -332,6 +411,13 @@
   },
   "client_issues.responded_at": {
    "meaning": "First answer to the client since it was raised or last reopened",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "client_issues.status": {
+   "meaning": "open, responded, resolved",
    "filled_by": [
     "Account Manager",
     "Team Lead (department head)"
@@ -391,10 +477,29 @@
     "Account Manager"
    ]
   },
+  "contract_services.end_on": {
+   "meaning": "End",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
   "contract_services.service_id": {
    "meaning": "Service",
    "filled_by": [
     "Head of Sales"
+   ]
+  },
+  "contract_services.start_on": {
+   "meaning": "Start",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.brand_id": {
+   "meaning": "Brand",
+   "filled_by": [
+    "Head of Sales",
+    "Account Manager"
    ]
   },
   "contracts.monthly_fee": {
@@ -411,6 +516,12 @@
   },
   "contracts.signed_on": {
    "meaning": "Deed signed",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.status": {
+   "meaning": "Lifecycle",
    "filled_by": [
     "Head of Sales"
    ]
@@ -466,6 +577,12 @@
    "meaning": "reported_on + SLA by severity (settings.defect_sla_hours, working hours)",
    "filled_by": [
     "System (computed or set automatically)"
+   ]
+  },
+  "defects.owner_id": {
+   "meaning": "Fixer",
+   "filled_by": [
+    "Team Lead (department head)"
    ]
   },
   "defects.reported_on": {
@@ -709,6 +826,30 @@
     "Employee"
    ]
   },
+  "monthly_deliverables.correction_qty": {
+   "meaning": "The Team Lead's correction, added to the count; can be negative",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "monthly_deliverables.delivered_qty": {
+   "meaning": "Counted from linked work: content published, studio items delivered, tasks closed",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "monthly_deliverables.month": {
+   "meaning": "First day of the month",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "monthly_deliverables.planned_qty": {
+   "meaning": "From the SOW line; 0 when the line is not planned this month",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
   "onboarding_items.na_reason": {
    "meaning": "Required for not_applicable",
    "filled_by": [
@@ -826,6 +967,12 @@
     "System (computed or set automatically)"
    ]
   },
+  "people.auth_user_id": {
+   "meaning": "Supabase auth.users id, linked at first sign-in",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
   "people.daily_update_required": {
    "meaning": "False for Founder and others exempt from daily updates",
    "filled_by": [
@@ -850,6 +997,12 @@
     "HR"
    ]
   },
+  "people.exit_on": {
+   "meaning": "Last working day",
+   "filled_by": [
+    "HR"
+   ]
+  },
   "people.joined_on": {
    "meaning": "Joining date",
    "filled_by": [
@@ -860,6 +1013,13 @@
    "meaning": "Reporting manager (escalations go here)",
    "filled_by": [
     "HR"
+   ]
+  },
+  "people.role": {
+   "meaning": "Decides the default dashboard and reach",
+   "filled_by": [
+    "HR",
+    "Portal Admin (IT)"
    ]
   },
   "people.working_days": {
@@ -890,6 +1050,12 @@
    "meaning": "Assigned",
    "filled_by": [
     "HR"
+   ]
+  },
+  "project_members.person_id": {
+   "meaning": "Member",
+   "filled_by": [
+    "Team Lead (department head)"
    ]
   },
   "projects.department_id": {
@@ -938,6 +1104,12 @@
    "meaning": "Unit",
    "filled_by": [
     "Team Lead (department head)"
+   ]
+  },
+  "projects.waiting_since": {
+   "meaning": "Entered awaiting_approval; empty once approved or returned",
+   "filled_by": [
+    "System (computed or set automatically)"
    ]
   },
   "proposals.brief_sent_at": {
@@ -1124,6 +1296,12 @@
     "Business Head"
    ]
   },
+  "social_accounts.connection_status": {
+   "meaning": "Link health",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
   "social_metrics_daily.engagements": {
    "meaning": "Likes, comments, shares, saves",
    "filled_by": [
@@ -1162,6 +1340,13 @@
   },
   "sow_items.goal_metric": {
    "meaning": "Service goal, e.g. ROAS 2.5x or 40 qualified leads a month",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "sow_items.service_id": {
+   "meaning": "Service",
    "filled_by": [
     "Account Manager",
     "Team Lead (department head)"
@@ -1284,6 +1469,12 @@
    "meaning": "Approved without changes requested",
    "filled_by": [
     "System (computed or set automatically)"
+   ]
+  },
+  "tasks.project_id": {
+   "meaning": "Project",
+   "filled_by": [
+    "Team Lead (department head)"
    ]
   },
   "tasks.source": {
@@ -1763,12 +1954,15 @@
   ],
   "ADS-02": [
    "ad_metrics_daily.spend",
-   "ad_accounts.monthly_budget"
+   "ad_accounts.monthly_budget",
+   "ad_accounts.daily_cap"
   ],
   "ADS-03": [
    "ad_metrics_daily.spend",
    "ad_metrics_daily.qualified_leads",
-   "ad_metrics_daily.leads"
+   "ad_metrics_daily.leads",
+   "ad_metrics_daily.purchases",
+   "ad_metrics_daily.results"
   ],
   "ADS-04": [
    "ad_metrics_daily.spend",
@@ -1843,10 +2037,13 @@
    "campaign_creators.usage_rights_until",
    "campaign_creators.rights_doc_url"
   ],
-  "STU-01": [
-   "studio_items.type",
-   "studio_items.shoot_date",
-   "studio_items.stage"
+  "STU-07": [
+   "monthly_deliverables.month",
+   "monthly_deliverables.planned_qty",
+   "monthly_deliverables.delivered_qty",
+   "monthly_deliverables.correction_qty",
+   "sow_items.service_id",
+   "services.unit_id"
   ],
   "STU-02": [
    "studio_items.brief_ready_at",
@@ -1856,10 +2053,11 @@
    "studio_items.shoot_date",
    "studio_items.delivered_on"
   ],
-  "STU-04": [
-   "reviews.record_type",
-   "reviews.round",
-   "reviews.decision"
+  "STU-08": [
+   "ad_creatives.fatigued",
+   "ad_creatives.status",
+   "alerts.first_seen_at",
+   "alerts.resolved_at"
   ],
   "STU-05": [
    "studio_items.rework",
@@ -1869,14 +2067,25 @@
    "studio_items.handover_ok",
    "studio_items.asset_url"
   ],
+  "STU-01": [
+   "studio_items.type",
+   "studio_items.shoot_date",
+   "studio_items.stage"
+  ],
+  "STU-04": [
+   "reviews.record_type",
+   "reviews.round",
+   "reviews.decision"
+  ],
   "AI-01": [
    "milestones.status",
    "milestones.due_on",
    "projects.department_id"
   ],
-  "AI-02": [
-   "tasks.first_pass",
-   "tasks.department_id"
+  "AI-07": [
+   "projects.waiting_since",
+   "projects.status",
+   "projects.department_id"
   ],
   "AI-03": [
    "evaluations.metric",
@@ -1895,6 +2104,10 @@
   "AI-06": [
    "projects.docs_complete"
   ],
+  "AI-02": [
+   "tasks.first_pass",
+   "tasks.department_id"
+  ],
   "TEC-01": [
    "milestones.status",
    "tasks.status",
@@ -1909,10 +2122,12 @@
    "releases.rolled_back",
    "releases.caused_incident"
   ],
-  "TEC-04": [
-   "incidents.severity",
-   "incidents.started_at",
-   "incidents.restored_at"
+  "TEC-07": [
+   "contract_services.service_id",
+   "contract_services.start_on",
+   "contract_services.end_on",
+   "contracts.status",
+   "contracts.brand_id"
   ],
   "TEC-05": [
    "releases.rolled_back",
@@ -1920,6 +2135,11 @@
   ],
   "TEC-06": [
    "projects.docs_complete"
+  ],
+  "TEC-04": [
+   "incidents.severity",
+   "incidents.started_at",
+   "incidents.restored_at"
   ],
   "EMP-01": [
    "tasks.assignee_id",
@@ -1946,11 +2166,57 @@
    "handoffs.notes_complete",
    "tasks.deliverable_url"
   ],
+  "EMP-07": [
+   "tasks.assignee_id",
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.approved_at",
+   "tasks.closed_at"
+  ],
+  "EMP-08": [
+   "blockers.status",
+   "blockers.owner_id",
+   "blockers.raised_by",
+   "blockers.task_id",
+   "defects.owner_id",
+   "defects.status",
+   "client_issues.owner_id",
+   "client_issues.status"
+  ],
+  "EMP-09": [
+   "projects.health",
+   "projects.status",
+   "projects.owner_id",
+   "project_members.person_id",
+   "tasks.project_id",
+   "tasks.assignee_id"
+  ],
   "EMP-06": [
    "threads.assignee_id",
    "threads.due_at",
    "threads.status",
    "thread_messages.created_at"
+  ],
+  "ADM-01": [
+   "people.auth_user_id",
+   "people.role",
+   "people.employment_status"
+  ],
+  "ADM-02": [
+   "access_requests.status",
+   "access_requests.created_at"
+  ],
+  "ADM-03": [
+   "ad_accounts.connection_status",
+   "ad_accounts.archived_at",
+   "social_accounts.connection_status"
+  ],
+  "ADM-04": [
+   "people.role"
+  ],
+  "ADM-05": [
+   "people.exit_on",
+   "people.employment_status"
   ]
  }
 }

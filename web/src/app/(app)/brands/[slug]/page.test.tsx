@@ -47,14 +47,20 @@ vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("../_components/BrandOverview", () => ({
-  BrandOverview: () => <p>Overview panel</p>,
+  BrandOverview: ({ editLinks }: { editLinks?: boolean }) => (
+    <p data-edit={String(editLinks)}>Overview panel</p>
+  ),
 }));
 vi.mock("../_components/BrandHeader", () => ({
   BrandHeader: () => null,
   BrandAlerts: () => null,
 }));
 vi.mock("../_components/BrandHistory", () => ({ BrandHistory: () => null }));
-vi.mock("../_components/BrandLinks", () => ({ BrandLinks: () => null }));
+vi.mock("./_components/ScopeTab", () => ({
+  ScopeTab: ({ lineParam }: { lineParam?: string }) => (
+    <p>Scope panel {lineParam}</p>
+  ),
+}));
 vi.mock("../_components/BrandWork", () => ({ BrandWork: () => null }));
 vi.mock("./_components/Competitors", () => ({
   CompetitorsTab: () => <p>Competitors panel</p>,
@@ -116,6 +122,45 @@ describe("the Billing tab of a brand", () => {
   });
 });
 
+async function show(role: AppRole, query: Record<string, string>) {
+  mocks.loadBrandHeader.mockResolvedValue({
+    services: [],
+    contracts: "hidden",
+    alerts: [],
+  });
+  mocks.requireMe.mockResolvedValue(meFor(role));
+  render(
+    await BrandPage({
+      params: Promise.resolve({ slug: "demo-foods" }),
+      searchParams: Promise.resolve(query),
+    }),
+  );
+}
+
+describe("addresses from before the five tabs", () => {
+  it("?line= opens the line under Services and scope", async () => {
+    await show("employee", { line: "l1" });
+    expect(screen.getByText("Scope panel l1")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Services and scope" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("?tab=links opens the form of Quick access on Overview", async () => {
+    await show("account_manager", { tab: "links" });
+    expect(screen.getByText("Overview panel")).toHaveAttribute(
+      "data-edit",
+      "true",
+    );
+    cleanup();
+    await show("account_manager", {});
+    expect(screen.getByText("Overview panel")).toHaveAttribute(
+      "data-edit",
+      "false",
+    );
+  });
+});
+
 describe("the SEO tab", () => {
   it("opens for who reads the agency's work, and is left out for Finance and Sales Ops", async () => {
     mocks.loadBrandHeader.mockResolvedValue({
@@ -145,24 +190,11 @@ describe("the SEO tab", () => {
 });
 
 describe("the Influencers and Studio tabs (S-13)", () => {
-  const open = async (role: AppRole, tab: string) => {
-    mocks.loadBrandHeader.mockResolvedValue({
-      services: [],
-      contracts: "hidden",
-      alerts: [],
-    });
-    mocks.requireMe.mockResolvedValue(meFor(role));
-    render(
-      await BrandPage({
-        params: Promise.resolve({ slug: "demo-foods" }),
-        searchParams: Promise.resolve({ tab }),
-      }),
-    );
-  };
+  const open = (role: AppRole, tab: string) => show(role, { tab });
 
   it("are there for who reads these records, and left out for the others", async () => {
     for (const role of ["account_manager", "team_lead", "founder"] as const) {
-      await open(role, "overview");
+      await open(role, "scope");
       expect(screen.getByRole("link", { name: "Influencers" })).toBeTruthy();
       expect(screen.getByRole("link", { name: "Studio" })).toBeTruthy();
       cleanup();

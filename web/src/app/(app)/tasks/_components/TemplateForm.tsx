@@ -17,7 +17,13 @@ import {
   useFilled,
 } from "@/app/(app)/brands/_components/Filled";
 import { Button } from "@/components/ui/button";
-import { enumLabel, ENUM_VALUES, roleLabel } from "@/lib/enums";
+import {
+  APP_ROLES,
+  type AppRole,
+  enumLabel,
+  ENUM_VALUES,
+  roleLabel,
+} from "@/lib/enums";
 import { formatDate, formatTime } from "@/lib/format";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
 import { answerOr, keepTyped } from "@/lib/keep-typed";
@@ -25,6 +31,7 @@ import type { Option } from "../_lib/data";
 import {
   dueDay,
   LAST_DAY,
+  namesText,
   nextDates,
   recurrenceText,
   type Stop,
@@ -36,9 +43,11 @@ import {
   draftOf,
   draftRule,
   MOST_TASKS,
+  namesClient,
   NEW_TASK,
   NO_DAY,
   NO_TIME,
+  type Receiver,
   REVIEWER_ROLES,
   startOf,
   type TaskDraft,
@@ -47,12 +56,71 @@ import {
   type TemplateStart,
   type When,
 } from "../_lib/template-schema";
-import type { BrandOption, Lead, OfficeHours } from "../_lib/templates";
+import type {
+  BrandOption,
+  Lead,
+  OfficeHours,
+  PersonOption,
+} from "../_lib/templates";
 import { saveTemplate, switchTemplate } from "../template-actions";
 import { Field, FormMessage, INPUT } from "./BlockerForms";
 
 const WIDE = `${INPUT} w-full min-w-0`;
 const DATES = Array.from({ length: 31 }, (_, i) => i + 1);
+
+/** Who gets the tasks, in the words of the form. */
+export const GIVES: Readonly<Record<Receiver, string>> = {
+  lead: "The lead of the department, who can hand them on",
+  person: "One person",
+  role: "Everybody with a role",
+  brand_managers:
+    "The Account Manager of each active client, one task a client",
+};
+const WHOLE_WEEK = [1, 2, 3, 4, 5, 6];
+
+/**
+ * Who a choice in the form means, for the dates below it. The database asks
+ * again every night (private.recurring_receivers).
+ */
+export function meant(
+  draft: Pick<TemplateDraft, "gives" | "department" | "person" | "role">,
+  leads: Readonly<Record<string, Lead>>,
+  people: readonly PersonOption[] | null,
+): Lead | undefined {
+  const group = (name: string, problem: string | null = null): Lead => ({
+    name,
+    problem,
+    weekdays: WHOLE_WEEK,
+  });
+  switch (draft.gives) {
+    case "lead":
+      return draft.department ? leads[draft.department] : undefined;
+    case "person": {
+      const one = people?.find((p) => p.id === draft.person);
+      return one
+        ? { name: one.label, problem: null, weekdays: one.weekdays }
+        : draft.person
+          ? group("the person it has now")
+          : undefined;
+    }
+    case "role": {
+      if (!draft.role) return undefined;
+      const names = (people ?? [])
+        .filter(
+          (p) =>
+            p.role === draft.role &&
+            (!draft.department || p.department === draft.department),
+        )
+        .map((p) => p.label);
+      if (people === null) return group("everybody with this role");
+      return names.length === 0
+        ? group("", "nobody has this role there now")
+        : group(namesText(names));
+    }
+    case "brand_managers":
+      return group("the Account Manager of each active client");
+  }
+}
 
 // ------------------------------------------------------------------ next dates
 
@@ -174,6 +242,10 @@ export function SwitchTemplate({
 interface Props {
   template: TemplateStart | null;
   teams: readonly Option[];
+  /** May give work to the whole company, and to every Account Manager. */
+  company: boolean;
+  /** Whom a template can name; null: could not be loaded. */
+  people: readonly PersonOption[] | null;
   /** null: could not be loaded. */
   services: readonly Option[] | null;
   /** Clients this person may name; null: could not be loaded. */
@@ -198,6 +270,9 @@ const NOTHING: TemplateStart = {
   instructions: null,
   due_time: null,
   starts_on: null,
+  gives_to: "lead",
+  person_id: null,
+  for_role: null,
   version: "",
 };
 
@@ -217,6 +292,8 @@ const keyed = (draft: TemplateDraft): Draft => ({
 function Fields({
   template,
   teams,
+  company,
+  people,
   services,
   brands,
   hours,
@@ -277,6 +354,9 @@ function Fields({
       id: start?.id ?? null,
       seen: start?.version ?? null,
       name: draft.name,
+      gives: draft.gives,
+      person: draft.person,
+      role: draft.role as AppRole | "",
       department: draft.department,
       service: draft.service,
       when: draft.when as Exclude<When, "">,
@@ -316,21 +396,29 @@ function Fields({
     });
   }
 
-  const lead = draft.department ? leads[draft.department] : undefined;
+  const lead = meant(draft, leads, people);
+  const toLead = draft.gives === "lead";
+  // Somebody of the department, when one is chosen.
+  const offered = (people ?? []).filter(
+    (p) => !draft.department || p.department === draft.department,
+  );
   const rule = draftRule(draft, start?.recurrence ?? null);
   const keeps = start !== null && draftOf(start).when === "kept";
   const date = Number(draft.date);
   const brand = brands?.find((b) => b.id === draft.brand);
   // For the stored client and department the database has said it; a new
   // choice is looked at tonight, but a paused client can be told already.
-  const stopNow: Stop | null = !draft.brand
-    ? null
-    : template?.brand_id === draft.brand &&
-        template.department_id === draft.department
-      ? stop
-      : brand?.paused
-        ? { reason: "paused", lastDay: null }
-        : null;
+  const stopNow: Stop | null =
+    !draft.brand || !namesClient(draft.gives)
+      ? null
+      : template?.brand_id === draft.brand &&
+          template.gives_to === draft.gives &&
+          (template.person_id ?? "") === draft.person &&
+          (template.department_id ?? "") === draft.department
+        ? stop
+        : brand?.paused
+          ? { reason: "paused", lastDay: null }
+          : null;
 
   return (
     <form
@@ -349,21 +437,118 @@ function Fields({
           className={WIDE}
         />
       </Field>
+      <Field
+        id="template-gives"
+        label="Who gets the tasks (required)"
+        error={errors.gives}
+        hint={
+          toLead
+            ? "Whoever the lead gives a task to is checked by the lead."
+            : "Their Team Lead or head checks each task, the Head of Sales those of Sales, HR those of Talent, and the Business Head the rest. Nobody gets one that is due on a day of their leave, before they start or after they left."
+        }
+      >
+        <select
+          id="template-gives"
+          required
+          value={draft.gives}
+          onChange={(e) => set({ gives: e.target.value as Receiver })}
+          className={WIDE}
+        >
+          {(Object.keys(GIVES) as Receiver[])
+            .filter(
+              (way) =>
+                company || way !== "brand_managers" || draft.gives === way,
+            )
+            .map((way) => (
+              <option key={way} value={way}>
+                {GIVES[way]}
+              </option>
+            ))}
+        </select>
+      </Field>
+      {draft.gives === "person" ? (
+        <Field
+          id="template-person"
+          label="Person (required)"
+          error={errors.person}
+          hint={
+            people === null
+              ? "The people could not be loaded. The person it has stays."
+              : draft.department
+                ? "Somebody of the department below."
+                : undefined
+          }
+        >
+          <select
+            id="template-person"
+            required
+            value={draft.person}
+            onChange={(e) => set({ person: e.target.value })}
+            className={WIDE}
+          >
+            <option value="">Choose a person</option>
+            {draft.person && !offered.some((p) => p.id === draft.person) ? (
+              <option value={draft.person}>
+                {people?.find((p) => p.id === draft.person)?.label ??
+                  "The person it has now"}
+              </option>
+            ) : null}
+            {offered.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label} ({roleLabel(p.role as AppRole)})
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {draft.gives === "role" ? (
+        <Field
+          id="template-role"
+          label="Role (required)"
+          error={errors.role}
+          hint="Also whoever gets this role later. Each of them gets a task of their own."
+        >
+          <select
+            id="template-role"
+            required
+            value={draft.role}
+            onChange={(e) => set({ role: e.target.value })}
+            className={WIDE}
+          >
+            <option value="">Choose a role</option>
+            {APP_ROLES.map((role) => (
+              <option key={role} value={role}>
+                {roleLabel(role)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field
           id="template-department"
-          label="Department (required)"
+          label={
+            toLead || !company
+              ? "Department (required)"
+              : "Department (optional)"
+          }
           error={errors.department}
-          hint="Its lead gets the tasks and can hand them on."
+          hint={
+            toLead
+              ? "Its lead gets the tasks and can hand them on."
+              : "Only people of this department get the tasks."
+          }
         >
           <select
             id="template-department"
-            required
+            required={toLead || !company}
             value={draft.department}
             onChange={(e) => set({ department: e.target.value })}
             className={WIDE}
           >
-            <option value="">Choose a department</option>
+            <option value="">
+              {toLead || !company ? "Choose a department" : "The whole company"}
+            </option>
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {team.label}
@@ -400,39 +585,45 @@ function Fields({
         </Field>
       </div>
 
-      <Field
-        id="template-brand"
-        label="Brand (optional)"
-        error={errors.brand}
-        hint={
-          brands === null
-            ? "The brands could not be loaded. The one it has stays."
-            : "The client the tasks are for. The lead of the department must have this client too, or nothing is created."
-        }
-      >
-        <select
+      {namesClient(draft.gives) ? (
+        <Field
           id="template-brand"
-          value={draft.brand}
-          onChange={(e) => set({ brand: e.target.value })}
-          className={WIDE}
+          label="Brand (optional)"
+          error={errors.brand}
+          hint={
+            brands === null
+              ? "The brands could not be loaded. The one it has stays."
+              : `The client the tasks are for. ${toLead ? "The lead of the department" : "The person"} must have this client too, or nothing is created.`
+          }
         >
-          <option value="">No brand (internal)</option>
-          {draft.brand && !brand ? (
-            <option value={draft.brand}>The brand it has now</option>
-          ) : null}
-          {(brands ?? []).map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-              {option.paused ? " (paused)" : ""}
-            </option>
-          ))}
-        </select>
-      </Field>
+          <select
+            id="template-brand"
+            value={draft.brand}
+            onChange={(e) => set({ brand: e.target.value })}
+            className={WIDE}
+          >
+            <option value="">No brand (internal)</option>
+            {draft.brand && !brand ? (
+              <option value={draft.brand}>The brand it has now</option>
+            ) : null}
+            {(brands ?? []).map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+                {option.paused ? " (paused)" : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <Field
         id="template-instructions"
         label="Instructions (optional)"
         error={errors.instructions}
-        hint="Every task gets a copy. Everybody in the department can read them here."
+        hint={
+          draft.department || toLead
+            ? "Every task gets a copy. Everybody in the department can read them here."
+            : "Every task gets a copy. Here they are read by who gets the tasks, who checks them and their managers."
+        }
       >
         <textarea
           id="template-instructions"
@@ -450,7 +641,7 @@ function Fields({
         error={errors.when}
         hint={
           draft.when === "day"
-            ? "Every day the lead works. Days off and holidays are left out."
+            ? "Every day they work. Days off and holidays are left out."
             : draft.when === "kept"
               ? "This came from an import and has no field here. It stays as it is until you choose another."
               : undefined
@@ -659,34 +850,36 @@ function Fields({
                     className={WIDE}
                   />
                 </Field>
-                <Field
-                  id={`${id}-reviewer`}
-                  label={`Reviewer of task ${n} (optional)`}
-                  error={errors[`tasks.${i}.reviewer`]}
-                  hint="A note for the lead. The task starts without a reviewer."
-                >
-                  <select
+                {toLead ? (
+                  <Field
                     id={`${id}-reviewer`}
-                    value={task.reviewer}
-                    onChange={(e) =>
-                      setTask(task.key, { reviewer: e.target.value })
-                    }
-                    className={WIDE}
+                    label={`Reviewer of task ${n} (optional)`}
+                    error={errors[`tasks.${i}.reviewer`]}
+                    hint="A note for the lead. The task starts without a reviewer."
                   >
-                    <option value="">No note</option>
-                    {task.reviewer &&
-                    !(REVIEWER_ROLES as readonly string[]).includes(
-                      task.reviewer,
-                    ) ? (
-                      <option value={task.reviewer}>{task.reviewer}</option>
-                    ) : null}
-                    {REVIEWER_ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {roleLabel(role)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                    <select
+                      id={`${id}-reviewer`}
+                      value={task.reviewer}
+                      onChange={(e) =>
+                        setTask(task.key, { reviewer: e.target.value })
+                      }
+                      className={WIDE}
+                    >
+                      <option value="">No note</option>
+                      {task.reviewer &&
+                      !(REVIEWER_ROLES as readonly string[]).includes(
+                        task.reviewer,
+                      ) ? (
+                        <option value={task.reviewer}>{task.reviewer}</option>
+                      ) : null}
+                      {REVIEWER_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {roleLabel(role)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : null}
                 {draft.tasks.length > 1 ? (
                   <div className="sm:col-span-3">
                     <Button
@@ -727,8 +920,9 @@ function Fields({
           </div>
         ) : null}
         <p className="text-muted-foreground text-xs">
-          Every task gets the brand, the instructions and the due time from
-          above.
+          Every task gets the{" "}
+          {draft.gives === "brand_managers" ? "client" : "brand"}, the
+          instructions and the due time from above.
         </p>
       </section>
 
@@ -738,7 +932,10 @@ function Fields({
         className="bg-muted/30 rounded-lg p-3 text-sm"
       >
         {!lead ? (
-          <p>Choose the department to see who gets the tasks.</p>
+          <p>
+            Choose the {toLead ? "department" : draft.gives} to see who gets the
+            tasks.
+          </p>
         ) : lead.problem === null && rule === null ? (
           <p>Choose how often to see the next dates.</p>
         ) : (

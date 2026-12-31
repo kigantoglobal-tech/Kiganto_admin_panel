@@ -15,6 +15,14 @@ import {
  * else.
  */
 
+export const RECEIVERS = ["lead", "person", "role", "brand_managers"] as const;
+/** public.recurring_receiver: who gets the tasks. */
+export type Receiver = (typeof RECEIVERS)[number];
+
+/** One client goes with the lead or one person; "brand_managers" has its own for every task. */
+export const namesClient = (gives: Receiver) =>
+  gives === "lead" || gives === "person";
+
 /** A row of task_templates as the form is filled from it. */
 export interface TemplateStart {
   id: string;
@@ -25,6 +33,10 @@ export interface TemplateStart {
   items: unknown;
   /** The client of every task. */
   brand_id: string | null;
+  /** Who gets the tasks; person_id with "person", for_role with "role". */
+  gives_to: Receiver;
+  person_id: string | null;
+  for_role: string | null;
   instructions: string | null;
   /** "15:00:00", in India; null: the end of the working day. */
   due_time: string | null;
@@ -51,6 +63,9 @@ export const versionOf = (row: Stored): string =>
     row.instructions,
     row.due_time,
     row.starts_on,
+    row.gives_to,
+    row.person_id,
+    row.for_role,
   ]);
 
 export const startOf = (row: Stored): TemplateStart => ({
@@ -64,6 +79,9 @@ export const startOf = (row: Stored): TemplateStart => ({
   instructions: row.instructions,
   due_time: row.due_time,
   starts_on: row.starts_on,
+  gives_to: row.gives_to,
+  person_id: row.person_id,
+  for_role: row.for_role,
   version: versionOf(row),
 });
 
@@ -125,7 +143,11 @@ export type When = "" | "day" | "week" | "month" | "kept";
 
 export interface TemplateDraft {
   name: string;
+  gives: Receiver;
+  /** Empty: the whole company. */
   department: string;
+  person: string;
+  role: string;
   service: string;
   when: When;
   days: Weekday[];
@@ -144,7 +166,10 @@ export function draftOf(start: TemplateStart | null): TemplateDraft {
   const tasks = tasksOf(start?.items);
   return {
     name: start?.name ?? "",
+    gives: start?.gives_to ?? "lead",
     department: start?.department_id ?? "",
+    person: start?.person_id ?? "",
+    role: start?.for_role ?? "",
     service: start?.service_id ?? "",
     when: rhythm?.every ?? (ruled ? "kept" : ""),
     days: rhythm?.every === "week" ? rhythm.days : [],
@@ -194,7 +219,17 @@ export const templateSchema = z
       .trim()
       .min(1, "Give it a name.")
       .max(120, "Keep the name under 120 characters."),
-    department: z.guid("Choose the department."),
+    gives: z.enum(RECEIVERS, "Choose who gets the tasks."),
+    /** Empty: the whole company. Whether this person may, the database says. */
+    department: z
+      .union([z.guid("Choose from the list."), z.literal("")])
+      .transform((value) => value || null),
+    person: z
+      .union([z.guid("Choose from the list."), z.literal("")])
+      .transform((value) => value || null),
+    role: z
+      .union([z.enum(APP_ROLES, "Choose from the list."), z.literal("")])
+      .transform((value) => value || null),
     service: z
       .union([z.guid(), z.literal("")])
       .transform((value) => value || null),
@@ -243,6 +278,14 @@ export const templateSchema = z
       .max(MOST_TASKS, `At most ${MOST_TASKS} tasks.`),
   })
   .superRefine((value, context) => {
+    const missing = (path: string, message: string) =>
+      context.addIssue({ code: "custom", path: [path], message });
+    if (value.gives === "lead" && value.department === null)
+      missing("department", "Choose the department.");
+    if (value.gives === "person" && value.person === null)
+      missing("person", "Choose who gets the tasks.");
+    if (value.gives === "role" && value.role === null)
+      missing("role", "Choose the role.");
     if (value.when === "week" && value.days.length === 0)
       context.addIssue({
         code: "custom",

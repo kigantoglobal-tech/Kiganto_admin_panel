@@ -1,6 +1,6 @@
 # Kiganto OS: admin panel design and build package
 
-Kiganto OS is the internal admin panel for Kiganto Global Pvt. Ltd. (Kiganto Agency, Studio, AI Studio and Tech). It covers:
+Kiganto OS is the internal admin panel for Kiganto Global Pvt. Ltd. (Kiganto Agency, Kiganto Studio, Kiganto AI and Kiganto Tech). It covers:
 
 - clients and the sales pipeline, through SOW and onboarding;
 - delivery work and daily updates;
@@ -38,7 +38,7 @@ This folder is the complete design, plus everything the build agents need to bui
 | `docs/03a` 🔒 | 42 alert rules and 27 notification kinds (generated) |
 | `docs/04` | Roles, home pages, the access matrix and how RLS is written |
 | `docs/05` 🔒 | Data model: 108 tables, about 1,480 columns, with who fills each column (generated) |
-| `docs/06` 🔒 | **Sheets per account type:** which columns each role fills, and the 117 KPIs with the columns they read (generated) |
+| `docs/06` 🔒 | **Sheets per account type:** which columns each role fills, and the 127 KPIs with the columns they read (generated) |
 | `docs/07` | Architecture: diagram, environments, security, DPDP, backups, costs, accounts to create |
 | `docs/08` | Integrations: Meta, Google Ads (MCC), GA4, Search Console, Calendar and Meet, WhatsApp, CRM and Finance Invoice |
 | `docs/09` | UI and UX: layout, routes, components, forms, accessibility |
@@ -49,7 +49,7 @@ This folder is the complete design, plus everything the build agents need to bui
 | `supabase/tests/schema/` 🔒 | 2,325 pgTAP checks that fail if migrations drift from the spec |
 | `.claude/agents/` | architect, db-engineer, backend-engineer, frontend-engineer, integrations-engineer, qa-tester (independent), security-reviewer |
 | `.claude/commands/` | `/build-next`, `/verify`, `/status`, `/spec` |
-| `prototype/index.html` | The clickable v12 prototype (reference only) |
+| `prototype/index.html` | The clickable v12 prototype: the target for design and KPIs |
 | `docs/sources/` | Blueprint and script extracts, links to v1 |
 | `LOG.md` | The build log |
 

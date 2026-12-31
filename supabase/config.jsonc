@@ -543,12 +543,25 @@
     "whatsapp-webhook": {
       "verify_jwt": false
     },
+    // email-webhook (P5-BREVO) is called by Brevo, with the token we gave it; it refuses everything else.
+    "email-webhook": {
+      "verify_jwt": false
+    },
     // sync-social (P3-T05) is called the same way, by private.call_sync_job.
     "sync-social": {
       "verify_jwt": false
     },
     // sync-seo (P3-T06) is called the same way, by private.call_sync_job.
     "sync-seo": {
+      "verify_jwt": false
+    },
+    // sync-sheets (P5 sheets) is called the same way, every minute, and by private.call_sheets for one sheet at once.
+    "sync-sheets": {
+      "verify_jwt": false
+    },
+    // sheets-webhook (P5 sheets) is called by Google, who has no panel sign-in. The token of the channel is checked in the
+    // database (public.sheet_touched); a call that is not Google's changes nothing.
+    "sheets-webhook": {
       "verify_jwt": false
     },
     // lead-intake (P2-T09) is called by the website's server and by Meta, who have no panel sign-in. Each

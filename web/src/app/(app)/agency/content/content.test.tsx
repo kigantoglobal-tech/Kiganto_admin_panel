@@ -16,12 +16,17 @@ import NewPostPage from "./new/page";
 import ContentPage from "./page";
 import { PostForm } from "./_components/forms";
 import type { Account, PostDetail } from "./_lib/data";
+import type { MonthPlan } from "./_lib/model";
 import { postStart } from "./_lib/start";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const data = vi.hoisted(() => ({
   loadPosts: vi.fn(),
+  loadLatePosts: vi.fn(),
+  loadMonthPlans: vi.fn(),
+  loadWritable: vi.fn(),
+  loadAccountChoices: vi.fn(),
   loadPost: vi.fn(),
   loadPostRights: vi.fn(),
   loadQcReviewers: vi.fn(),
@@ -35,6 +40,7 @@ const data = vi.hoisted(() => ({
 vi.mock("./_lib/data", () => ({
   ...data,
   POST_LIMIT: 500,
+  LATE_LIMIT: 30,
   accountLabel: (a: { platform: string; handle: string }) =>
     `${a.platform}, ${a.handle}`,
 }));
@@ -52,7 +58,7 @@ vi.mock("./actions", () => {
     return server.answer ?? { error: "Refused", values };
   };
   return Object.fromEntries(
-    "chooseTemplate createAccount createPost createTemplate movePost passQc publishPost recordLive reviewPost saveAccount saveCorrect saveLive savePeople savePost saveTemplate takeBackLive"
+    "chooseTemplate createAccount createPost createShortPost createTemplate movePost passQc publishPost recordLive reviewPost saveAccount saveCorrect saveLive savePeople savePost saveTemplate takeBackLive"
       .split(" ")
       .map((name) => [name, act]),
   );
@@ -61,7 +67,7 @@ vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: (props: { label: string; recordId: string }) => (
@@ -72,8 +78,8 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <button type="button">Remarks on this page: {pageKey}</button>
   ),
 }));
@@ -118,6 +124,19 @@ const POST: PostDetail = {
   engagements: null,
   external_post_id: null,
 };
+const PLAN: MonthPlan = {
+  brand_id: BRAND,
+  brand: { slug: "demo", name: "Demo Foods" },
+  from: "sow",
+  planned: 12,
+  published: 8,
+  scheduled: 2,
+  inWork: 1,
+  toPlan: 1,
+  unlinked: 0,
+  accountsWithout: 0,
+  behind: false,
+};
 const TEMPLATE = {
   id: "33000000-0000-4000-8000-0000000000c1",
   name: "General post checklist",
@@ -143,6 +162,13 @@ beforeEach(() => {
   server.answer = null;
   as("team_lead");
   data.loadPosts.mockResolvedValue([POST]);
+  data.loadLatePosts.mockResolvedValue([]);
+  data.loadMonthPlans.mockResolvedValue([PLAN]);
+  data.loadWritable.mockResolvedValue(new Set([BRAND]));
+  data.loadAccountChoices.mockResolvedValue([
+    { id: ACCOUNT, brandId: BRAND, label: "Instagram, @demo" },
+    { id: "other", brandId: "b2", label: "Instagram, @other" },
+  ]);
   data.loadPost.mockResolvedValue(POST);
   data.loadPostReviews.mockResolvedValue([]);
   data.loadOptions.mockResolvedValue(OPTIONS);
@@ -170,7 +196,7 @@ const page = async (more: Partial<PostDetail> = {}) => {
 
 describe("the calendar", () => {
   it("shows the month as a table of days, and the same posts day by day for a phone", async () => {
-    await calendar();
+    await calendar({ view: "month" });
     expect(data.loadPosts.mock.calls[0][1]).toMatchObject({
       from: "2026-11-30",
       to: "2027-01-03",
@@ -226,12 +252,17 @@ describe("the calendar", () => {
   it("opens the account an alert is about", async () => {
     await calendar({ account: ACCOUNT });
     expect(data.loadPosts.mock.calls[0][0].account).toBe(ACCOUNT);
-    screen.getByText("Only the posts of one social account are shown.");
+    expect(
+      screen
+        .getByRole("link", { name: "Show all accounts" })
+        .getAttribute("href"),
+    ).toBe("/agency/content?view=days");
   });
 
   it("has only the days in the list view", async () => {
     await calendar({ view: "list" });
     expect(screen.queryByRole("table")).toBeNull();
+    expect(data.loadLatePosts).not.toHaveBeenCalled();
     expect(
       screen.getByRole("list", { name: "Posts by day" }).className,
     ).not.toContain("hidden");
@@ -239,8 +270,19 @@ describe("the calendar", () => {
 
   it("says when there is nothing, when it failed, and to whom it is closed", async () => {
     data.loadPosts.mockResolvedValue([]);
-    await calendar();
+    await calendar({ view: "month" });
     screen.getByText("No posts planned in December 2026");
+    cleanup();
+    await calendar();
+    screen.getByText("No posts planned in the next 10 days");
+    cleanup();
+    // Only the late ones failed: the ten days stay.
+    data.loadLatePosts.mockResolvedValue(null);
+    data.loadPosts.mockResolvedValue([POST]);
+    await calendar();
+    screen.getByText(/planned earlier and are not out yet could not be/);
+    screen.getByRole("list", { name: "Posts by day" });
+    expect(screen.queryByText(/The posts could not be loaded/)).toBeNull();
     cleanup();
     data.loadPosts.mockResolvedValue(null);
     await calendar();
@@ -271,6 +313,164 @@ describe("the calendar", () => {
     await calendar({ view: "list" });
     screen.getByText("Not out yet");
     screen.getByText("Live without QC");
+  });
+});
+
+describe("the first view", () => {
+  const step = (name: string) => screen.queryByRole("button", { name });
+
+  it("has a card for each day with posts, from today, and what is late above them", async () => {
+    data.loadLatePosts.mockResolvedValue([
+      {
+        ...POST,
+        id: "late",
+        title: "Old soup",
+        planned_publish_at: "2026-12-20T12:30:00Z",
+      },
+    ]);
+    data.loadPosts.mockResolvedValue([
+      POST,
+      {
+        ...POST,
+        id: "x",
+        title: "Salad",
+        planned_publish_at: "2026-12-26T12:30:00Z",
+      },
+    ]);
+    await calendar();
+    expect(data.loadPosts.mock.calls[0][1]).toEqual({
+      from: "2026-12-24",
+      to: "2027-01-02",
+    });
+    expect(data.loadLatePosts.mock.calls[0][1]).toBe("2026-12-24");
+    const late = screen.getByRole("list", { name: "Late posts" });
+    expect(late.textContent).toContain("Sun 20 Dec, 6:00 pm");
+    within(late).getByText("Not out yet");
+    expect(
+      within(screen.getByRole("list", { name: "Posts by day" }))
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Thu 24 Dec · Today", "Sat 26 Dec"]);
+    expect(screen.queryByRole("navigation", { name: "Other days" })).toBeNull();
+  });
+
+  it("opens the month when the address has a day and no view, as the alerts link", async () => {
+    await calendar({ day: "2026-11-01", account: ACCOUNT });
+    screen.getByRole("heading", { name: "November 2026" });
+    screen.getByRole("table", { name: "Posts this month" });
+  });
+
+  it("sends a step without a form from the card, for the status it showed", async () => {
+    data.loadPosts.mockResolvedValue([{ ...POST, status: "in_production" }]);
+    await calendar();
+    fireEvent.click(step("Send for review: Soup of the week")!);
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toEqual({
+      id: ID,
+      from: "in_production",
+      to: "internal_review",
+    });
+    await screen.findByText("Refused");
+  });
+
+  it("opens the post for a step with a form, and offers nothing on a brand one does not work on", async () => {
+    await calendar();
+    expect(
+      screen
+        .getByRole("link", { name: "Do the QC: Soup of the week" })
+        .getAttribute("href"),
+    ).toBe(`/agency/content/${ID}#post-qc`);
+    cleanup();
+    data.loadWritable.mockResolvedValue(new Set());
+    data.loadPosts.mockResolvedValue([{ ...POST, status: "in_production" }]);
+    await calendar();
+    expect(step("Send for review: Soup of the week")).toBeNull();
+    cleanup();
+    // A reader is not even asked about.
+    as("operations_head");
+    data.loadWritable.mockClear();
+    await calendar();
+    expect(data.loadWritable).not.toHaveBeenCalled();
+    expect(screen.queryByRole("form", { name: "Add a post" })).toBeNull();
+  });
+});
+
+describe("this month, planned against published", () => {
+  const row = async (plan: Partial<MonthPlan>) => {
+    data.loadMonthPlans.mockResolvedValue([{ ...PLAN, ...plan }]);
+    await calendar();
+    return document.querySelector(`[data-plan="${BRAND}"]`)!.textContent;
+  };
+  it("says the numbers, and what still has no place on the calendar", async () => {
+    expect(await row({})).toBe(
+      "Demo Foods8/122 scheduled · 1 in work · 1 still to plan",
+    );
+    expect(
+      screen.getByRole("link", { name: "Demo Foods" }).getAttribute("href"),
+    ).toBe("/brands/demo?tab=content");
+  });
+  it("does not make a 0 of what is not counted or not planned (G-10)", async () => {
+    expect(await row({ published: null })).toContain(
+      "Not counted yet, plan 12",
+    );
+    cleanup();
+    const none = await row({ from: null, planned: null, toPlan: null });
+    expect(none).toContain("8 out");
+    expect(none).toContain("No plan recorded");
+    expect(none).not.toContain("still to plan");
+  });
+  it("says when it could not be read; the posts are still there", async () => {
+    data.loadMonthPlans.mockResolvedValue(null);
+    await calendar();
+    screen.getByText(/The plans could not be loaded/);
+    screen.getByRole("link", { name: "Soup of the week" });
+  });
+  it("folds the brands after the tenth", async () => {
+    data.loadMonthPlans.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) => ({ ...PLAN, brand_id: `b${i}` })),
+    );
+    await calendar();
+    expect(
+      within(
+        screen.getByRole("list", { name: "Planned against published" }),
+      ).getAllByRole("listitem"),
+    ).toHaveLength(10);
+    screen.getByText("2 more");
+  });
+});
+
+describe("the short form", () => {
+  it("offers the accounts of the chosen brand only, and keeps what was typed when refused", async () => {
+    await calendar();
+    const form = within(screen.getByRole("form", { name: "Add a post" }));
+    const account = () =>
+      form.getByLabelText("Account (optional)") as HTMLSelectElement;
+    expect(account().options).toHaveLength(1);
+    form.getByText("Choose the brand first.");
+    fireEvent.change(form.getByLabelText("Brand"), {
+      target: { value: BRAND },
+    });
+    expect([...account().options].map((o) => o.textContent)).toEqual([
+      "Not chosen yet",
+      "Instagram, @demo",
+    ]);
+    fireEvent.change(account(), { target: { value: ACCOUNT } });
+    fireEvent.change(form.getByLabelText("Post title or hook"), {
+      target: { value: "Soup" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Add to calendar" }));
+    await form.findByText("Refused");
+    expect(server.sent[0]).toMatchObject({
+      brand_id: BRAND,
+      social_account_id: ACCOUNT,
+      day: "2026-12-26",
+      time: "21:00",
+      title: "Soup",
+    });
+    expect(account().value).toBe(ACCOUNT);
+    expect(
+      (form.getByLabelText("Post title or hook") as HTMLInputElement).value,
+    ).toBe("Soup");
   });
 });
 

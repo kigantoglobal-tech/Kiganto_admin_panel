@@ -235,7 +235,8 @@ const press = (page: Page, name: string) =>
 const box = (page: Page) =>
   page.getByLabel("What this means and what comes next", { exact: true });
 const saveState = (page: Page) => page.locator("[data-summary-state]");
-const status = (page: Page) => page.locator("header [data-report-status]");
+const status = (page: Page) =>
+  page.getByRole("main").locator("[data-report-status]");
 
 test.describe("F15: client reports", () => {
   test.skip(
@@ -402,7 +403,7 @@ test.describe("F15: client reports", () => {
 
     await press(page, "Send to the client");
     await expect(status(page)).toHaveAttribute("data-report-status", "sending");
-    // Two runs of the edge function: the first gets the messages, the second nothing. By email, as Gmail would answer.
+    // Two runs of the edge function: the first gets the messages, the second nothing. By email, as Brevo would answer.
     const run = () =>
       localSql(
         `with got as materialized (select * from private.claim_client_reports('{email,whatsapp}', 100, now() + interval '1 day'))
@@ -412,7 +413,7 @@ test.describe("F15: client reports", () => {
     expect(run()).toBe("2 email E2E53 Agreed");
     expect(run()).toBe("0 - -");
     localSql(
-      `select private.record_client_reports((select jsonb_agg(jsonb_build_object('delivery_id', id, 'attempt', attempts, 'ok', true, 'provider', 'gmail'))
+      `select private.record_client_reports((select jsonb_agg(jsonb_build_object('delivery_id', id, 'attempt', attempts, 'ok', true, 'provider', 'brevo'))
          from public.client_report_deliveries where report_id = :'id'), now());`,
       { id: MONTHLY },
     );
@@ -423,6 +424,21 @@ test.describe("F15: client reports", () => {
         .getByRole("list", { name: "Messages" })
         .locator('[data-delivery="sent"]'),
     ).toHaveCount(2);
+
+    // One of the two comes back (edge function email-webhook): the page says whose, and the report stays sent.
+    localSql(
+      `select private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', 'client-report', 'id', d.id, 'outcome', 'bounced', 'email', c.email))
+         from (select * from public.client_report_deliveries where report_id = :'id' and state = 'sent' order by id limit 1) d
+         join public.brand_contacts c on c.id = d.contact_id), now());`,
+      { id: MONTHLY },
+    );
+    await page.reload();
+    await expect(status(page)).toHaveAttribute("data-report-status", "sent");
+    await expect(
+      page
+        .getByRole("list", { name: "Messages" })
+        .locator('[data-delivery="failed"]'),
+    ).toContainText("The email came back");
 
     await press(page, "Correct this report");
     await expect(status(page)).toHaveAttribute("data-report-status", "draft");

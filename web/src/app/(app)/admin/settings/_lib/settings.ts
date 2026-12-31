@@ -282,6 +282,14 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     affects:
       "The KPI for review time. The alert “Review waiting” has its own time under Alert rules.",
   },
+  creative_replacement_working_days: {
+    subject: "Clients and delivery",
+    label: "Time to replace a tired ad",
+    meaning:
+      "How long the team has to pause or replace an ad that people have seen too often, from the day the alert “Creative fatigued” comes.",
+    affects:
+      "The KPI Creative replacement turnaround, for ads that get tired from now on.",
+  },
   lead_routing_sla_working_hours: {
     subject: "Sales",
     label: "Time to give a lead an owner",
@@ -430,8 +438,13 @@ const PARTS: Readonly<Record<string, string>> = {
   content: "Content calendar",
   seo: "SEO",
   creators: "Influencers",
-  ai: "AI",
+  studio: "Kiganto Studio",
+  ai: "Kiganto AI",
+  tech: "Kiganto Tech",
   sales: "Sales pipeline",
+  reviews: "Overview of the Founder and the Business Head",
+  decisions: "Reviews and decisions",
+  depts: "Departments",
 };
 
 /** The name of one part of a value, e.g. "Start" of the office hours. */

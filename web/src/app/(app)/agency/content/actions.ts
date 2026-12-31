@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +14,7 @@ import {
   type Sent,
 } from "../_lib/save";
 import { contentErrorMessage } from "./_lib/errors";
-import { textToPoints } from "./_lib/model";
+import { type ContentFormat, fromLocalTime, textToPoints } from "./_lib/model";
 import {
   accountSchema,
   correctSchema,
@@ -27,6 +27,7 @@ import {
   postSchema,
   qcSchema,
   reviewSchema,
+  shortPostSchema,
   templateSchema,
 } from "./_lib/schema";
 import {
@@ -81,6 +82,38 @@ async function update(
 
 // ---------------------------------------------------------------- posts
 
+/** Adds the post and opens it, or says why not with what was typed. */
+async function insertPost(
+  row: {
+    brand_id: string;
+    owner_id: string;
+    title: string;
+    format: ContentFormat;
+    planned_publish_at: string;
+    caption?: string | null;
+    designer_id?: string | null;
+    social_account_id?: string | null;
+  },
+  values: Record<string, string>,
+): Promise<FormState> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("content_items")
+    .insert(row)
+    .select("id")
+    .single();
+  if (error || !data)
+    return {
+      error:
+        error?.code === "42501" && !/owner/.test(error.message)
+          ? "You cannot add a post for this brand. Ask to be added to the brand first."
+          : contentErrorMessage(error, "post"),
+      values,
+    };
+  revalidatePath(BASE, "layout");
+  return openMade(`${BASE}/${data.id}`);
+}
+
 export async function createPost(
   _previous: FormState,
   formData: FormData,
@@ -90,22 +123,30 @@ export async function createPost(
   const form = check(newPostSchema, sent);
   if ("state" in form) return form.state;
   const { owner_id, ...data } = form.data;
-  const supabase = await createClient();
-  const { data: row, error } = await supabase
-    .from("content_items")
-    .insert({ ...data, owner_id: owner_id ?? me.person.id })
-    .select("id")
-    .single();
-  if (error || !row)
-    return {
-      error:
-        error?.code === "42501" && !/owner/.test(error.message)
-          ? "You cannot add a post for this brand. Ask to be added to the brand first."
-          : contentErrorMessage(error, "post"),
-      values: sent.values,
-    };
-  revalidatePath(BASE, "layout");
-  redirect(`${BASE}/${row.id}`);
+  return insertPost(
+    { ...data, owner_id: owner_id ?? me.person.id },
+    sent.values,
+  );
+}
+
+/** The short form beside the calendar: the person's own post, the rest is filled in on its page. */
+export async function createShortPost(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await requireMe();
+  const sent = readForm(formData);
+  const form = check(shortPostSchema, sent);
+  if ("state" in form) return form.state;
+  const { day, time, ...data } = form.data;
+  return insertPost(
+    {
+      ...data,
+      owner_id: me.person.id,
+      planned_publish_at: fromLocalTime(`${day}T${time}`)!,
+    },
+    sent.values,
+  );
 }
 
 type Row<S extends (row: never) => unknown> = Parameters<S>[0];

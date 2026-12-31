@@ -269,16 +269,27 @@ test.describe("F6 monthly deliverables", () => {
     await signInAndLink(am, request, AM);
 
     // 1. No signed SOW: said, not shown as zero.
-    await am.goto(`/brands/${BRAND.slug}`);
+    await am.goto(`/brands/${BRAND.slug}?tab=scope`);
     const strip = am.locator("section#deliverables");
     await expect(
       strip.getByRole("heading", { name: "No signed SOW yet" }),
     ).toBeVisible();
     await expectNoAxeViolations(am, "/brands/[slug] without a SOW");
 
-    // 2. Signed: both lines are open with their plan and nothing delivered.
+    // 2. Signed: both lines are open with their plan and nothing delivered,
+    //    in the table of the scope and as bars, on Overview too.
     addSow();
-    await am.reload();
+    await am.goto(`/brands/${BRAND.slug}`);
+    await expect(
+      am.locator("#brand-month li").filter({ hasText: "E2E34 reels" }),
+    ).toContainText("0 of 10");
+    await am.goto(`/brands/${BRAND.slug}?tab=scope`);
+    await expect(
+      am
+        .getByRole("table", { name: "Services and their agreed scope" })
+        .getByRole("row")
+        .filter({ hasText: "E2E34 reels: 10" }),
+    ).toContainText("0 of 10 delivered");
     const reels = strip.locator("li", { hasText: "E2E34 reels" });
     const statics = strip.locator("li", { hasText: "E2E34 statics" });
     await expect(reels.locator("[data-delivered]")).toHaveText(
@@ -354,10 +365,11 @@ test.describe("F6 monthly deliverables", () => {
     // 5. The Team Lead corrects; a reason is needed.
     const lead = await newPage(browser);
     await signInAndLink(lead, request, LEAD);
-    await lead.goto(`/brands/${BRAND.slug}`);
+    await lead.goto(`/brands/${BRAND.slug}?tab=scope`);
     const own = lead
       .locator("section#deliverables")
       .locator("li", { hasText: "E2E34 reels" });
+    await own.locator("summary").first().click();
     await own.getByText("Correct the count", { exact: true }).click();
     const form = own.getByRole("form", { name: /^Correct E2E34 reels/ });
     await form.getByLabel("Add or take away").fill("2");
@@ -388,12 +400,13 @@ test.describe("F6 monthly deliverables", () => {
     // 7. A member reads it and has nothing to fill in.
     const worker = await newPage(browser);
     await signInAndLink(worker, request, WORKER);
-    await worker.goto(`/brands/${BRAND.slug}`);
+    await worker.goto(`/brands/${BRAND.slug}?tab=scope`);
     const seen = worker.locator("section#deliverables");
     await expect(seen.getByText("4 of 10 delivered")).toBeVisible();
     await expect(seen.getByText("Correct the count")).toHaveCount(0);
 
     // 8. On a phone too.
+    await own.locator("summary").first().click();
     await own.getByText("Correct the count", { exact: true }).click();
     for (const width of [1280, 375]) {
       await lead.setViewportSize({ width, height: 812 });

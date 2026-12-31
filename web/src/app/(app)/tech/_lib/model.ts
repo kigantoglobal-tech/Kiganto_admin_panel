@@ -1,5 +1,6 @@
 import { type AppRole, enumLabel, type EnumValue } from "@/lib/enums";
 import { isTop } from "@/lib/top";
+import { type Branch, branchOf } from "@/lib/units";
 
 /**
  * AI and Tech (docs/02 F26): the kinds of records, the steps and the words.
@@ -40,6 +41,35 @@ export function isRecordKind(value: string): value is RecordKind {
 }
 export function isTab(value: string | undefined): value is Tab {
   return (TABS as readonly string[]).includes(value ?? "");
+}
+
+/**
+ * Kiganto AI and Kiganto Tech have an entry each in the menu, with the same
+ * lists of their own records (user decision 2026-12-28). The projects and
+ * records themselves share the addresses under /tech.
+ */
+export type TechBranch = Extract<Branch, "ai_studio" | "tech">;
+export interface TechPlace {
+  unit: TechBranch;
+  name: string;
+  /** Its lists. */
+  href: "/ai" | "/tech";
+  /** Its page remarks (threads.pages), and `?branch=` where a form is shared. */
+  key: "ai" | "tech";
+}
+export function techPlace(unit: string | null | undefined): TechPlace {
+  return unit === "ai_studio"
+    ? { unit, name: branchOf(unit).name, href: "/ai", key: "ai" }
+    : { unit: "tech", name: branchOf("tech").name, href: "/tech", key: "tech" };
+}
+
+/** The branch a shared form was opened for (`?branch=`), else the person's own; Kiganto Tech otherwise. */
+export function placeAsked(
+  asked: string | undefined,
+  department: string | null | undefined,
+): TechPlace {
+  const key = asked === "ai" || asked === "tech" ? asked : department;
+  return techPlace(key === "ai" ? "ai_studio" : "tech");
 }
 
 /** The two units of docs/02 F26. */
@@ -141,7 +171,8 @@ export function projectStepLabel(
   if (to === "proposal_drafting" && from === "awaiting_approval")
     return "Take back to drafting";
   if (to === "cancelled") return "Cancel the project";
-  return `Move to ${enumLabel("project_status", to).toLowerCase()}`;
+  const step = enumLabel("project_status", to);
+  return `Move to ${to === "uat" ? step : step.toLowerCase()}`;
 }
 
 /** Every project, not only AI and Tech (docs/02 F8; 20261226091000). */

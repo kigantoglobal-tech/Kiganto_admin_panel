@@ -21,22 +21,44 @@ export interface MentionOption extends PersonInfo {
   canSee: boolean;
 }
 
+/** Who a text may name, for the word after "@". */
+export type FindPeople = (query: string) => Promise<MentionOption[]>;
+
+/** On a record: people matching the word, each checked against the record (N13). */
+export async function findForRecord(
+  chat: ChatTarget,
+  viewerId: string,
+  query: string,
+): Promise<MentionOption[]> {
+  const people = (await searchPeople(query)).filter((p) => p.id !== viewerId);
+  try {
+    const answers = await mentionCheck(
+      chat.key,
+      chat.meta.pageKey,
+      people.map((p) => p.id),
+    );
+    const can = new Map(answers.map((a) => [a.id, a.canSee]));
+    return people.map((p) => ({ ...p, canSee: can.get(p.id) ?? false }));
+  } catch {
+    return people.map((p) => ({ ...p, canSee: false }));
+  }
+}
+
 /**
- * "@" in a text about a record (docs/03 §1, N13): people matching the word,
- * each checked against the record. Used by the composer and by the form that
- * corrects a message. `known` holds the people the text named already.
+ * "@" in a text (docs/03 §1, N13): the people `find` offers for the word. Used
+ * by the composers and by the form that corrects a message. `find` stays the
+ * same function from one drawing to the next. `known` holds the people the
+ * text named already.
  */
 export function useMentionPicker({
-  chat,
-  viewerId,
+  find,
   text,
   setText,
   textarea,
   onError,
   known,
 }: {
-  chat: ChatTarget;
-  viewerId: string;
+  find: FindPeople;
   text: string;
   setText: (text: string) => void;
   textarea: RefObject<HTMLTextAreaElement | null>;
@@ -57,21 +79,7 @@ export function useMentionPicker({
     if (!mention) return;
     let live = true;
     const timer = setTimeout(async () => {
-      const people = (await searchPeople(mention.query)).filter(
-        (p) => p.id !== viewerId,
-      );
-      let checked: MentionOption[];
-      try {
-        const answers = await mentionCheck(
-          chat.key,
-          chat.meta.pageKey,
-          people.map((p) => p.id),
-        );
-        const can = new Map(answers.map((a) => [a.id, a.canSee]));
-        checked = people.map((p) => ({ ...p, canSee: can.get(p.id) ?? false }));
-      } catch {
-        checked = people.map((p) => ({ ...p, canSee: false }));
-      }
+      const checked = await find(mention.query);
       if (live) {
         setFound(checked);
         setHighlight(0);
@@ -81,7 +89,7 @@ export function useMentionPicker({
       live = false;
       clearTimeout(timer);
     };
-  }, [mention, chat.key, chat.meta.pageKey, viewerId]);
+  }, [mention, find]);
 
   const options = mention ? found : [];
   const mentions = useMemo(() => mentionsInBody(text, picked), [text, picked]);

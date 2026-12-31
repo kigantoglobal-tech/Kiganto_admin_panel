@@ -25,7 +25,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-11 | Daily update cut-off time | 🟠 P1 | P1-T13, P1-T15 |
 | Q-12 | Working days, office hours, who skips daily updates | 🟠 P1 | P1-T02 |
 | Q-13 | Client issue response times | 🟠 P2 | P2-T07 |
-| Q-14 | Internal brands list | 🟠 P2 | P2-T01 |
+| Q-14 | Internal brands list | ✅ answered 28 Dec 2026 | — |
 | Q-15 | Billing minimums and who approves exceptions | 🟠 P2 | P2-T02 |
 | Q-16 | The 28 influencer sectors | 🟠 P3 | P3-T07 |
 | Q-17 | The 28 Studio categories | 🟠 P3 | P3-T08 |
@@ -56,6 +56,11 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-42 | People's Google Sheets: drive, service account, daily update, roles, columns | 🟠 P1 | P1-T22 |
 | Q-44 | Does the Founder approve whom the Business Head makes HR? | ✅ answered 27 Dec 2026 | — |
 | Q-45 | Who reads a request to HR about the Business Head? | ✅ answered 27 Dec 2026 | — |
+| Q-46 | Is the prototype the target for design and KPIs? | ✅ answered 28 Dec 2026 | — |
+| Q-47 | Which KPIs does an employee see? | ✅ answered 28 Dec 2026 | — |
+| Q-48 | One total score per person? | ✅ answered 28 Dec 2026 | — |
+| Q-49 | Google Sheets connected live? | ✅ answered 28 Dec 2026 | — |
+| Q-50 | Does the Head of Sales give tasks, and to whom? | ✅ answered 31 Dec 2026 | — |
 
 ---
 
@@ -63,7 +68,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 ### Q-01 Sign-in email domain(s)
 
-**Question:** Which Google Workspace domains may sign in? The website and public email use `kiganto.com`, but staff accounts may be on `kigantoglobal.com`. Is it one of them or both? Is Biganto EdTech staff on a separate domain that also needs access?
+**Question:** Which Google Workspace domains may sign in? The website and public email use `kiganto.com`, but staff accounts may be on `kigantoglobal.com`. Is it one of them or both?
 
 **Why:** Only these domains get past the sign-in hook. Everyone else is refused before an account is created.
 
@@ -93,6 +98,8 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 **Default:** A, from `notifications@<sign-in domain>`.
 
 **Answer:** B, Gmail API, from `admin@kigantoglobal.com` (user, 2026-12-23: the mailbox is created; the Google OAuth verification step is still in progress). Recorded by the coordinator from the user's message, which spelled the domain `kantglobal.com`; the user confirmed `admin@kigantoglobal.com` for notifications on 2026-12-24. Still open: the Gmail refresh token (Google OAuth Playground step), needed only before real email is switched on; until then email stays off or mocked.
+
+**Changed (user, 28 Dec 2026):** email goes out through **Brevo** instead of the Gmail API. The user says the Google side is done (OAuth clients for sign-in, local and staging, and the mail client with its Playground step); the Gmail way stays in the code as a second choice. Needed for Brevo: an account, the sender address and the DNS records of the domain, and an API key, which goes only into the Edge Function secrets. Built (P5-BREVO); the steps are in docs/12, part 11. **Still open for the user:** the plan (the free one sends 300 emails a day and writes "Sent with Brevo" under each, also under clients' reports), and whether clients' reports come from the same address.
 
 ### Q-04 Account owners
 
@@ -258,11 +265,11 @@ Name one person and a backup.
 
 ### Q-14 Internal brands
 
-**Question:** Which brands are internal: Kiganto Agency, Kiganto AI Studio, Biganto EdTech, others? They get full tracking (tasks, content, ads, KPIs) but are left out of revenue, invoices, renewals and client counts. Is that right?
+**Question:** Which brands are internal? They get full tracking (tasks, content, ads, KPIs) but are left out of revenue, invoices, renewals and client counts. Is that right?
 
-**Default:** those three, treated as described.
+**Default:** Kiganto Agency and Kiganto AI, treated as described.
 
-**Answer:**
+**Answer:** Kiganto's own brands are only the company's own branches: Kiganto Agency (Social media, Performance ads, SEO, Influencers), Kiganto Studio, Kiganto AI and Kiganto Tech. There is no Biganto EdTech; it was never decided (user, 2026-12-28). Kind `internal` stays as it is for them: full tracking, left out of revenue, invoices, renewals and client counts.
 
 ### Q-15 Billing minimums
 
@@ -414,11 +421,13 @@ Who chases if it is late: the Head of Sales?
 
 ### Q-35 Operations Head's remit
 
-**Question:** Which units and departments does the Operations Head oversee: all four units, or only Studio, AI Studio and Tech (with the Digital Marketing Head covering the Agency)?
+**Question:** Which units and departments does the Operations Head oversee: all four units, or only Studio, Kiganto AI and Tech (with the Digital Marketing Head covering the Agency)?
 
-**Default:** Studio, AI Studio and Tech, plus cross-department handoffs everywhere.
+**Default:** Studio, Kiganto AI and Tech, plus cross-department handoffs everywhere.
 
-**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, AI Studio and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
+**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, Kiganto AI and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
+
+Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which people work on which client, in all four branches?": yes, the Operations Head can do it for all of them; a Team Lead does it for their own branch. The limits are those of a Team Lead or unit head: the person and a service of the client's contract are of the same unit, nobody adds themselves, the Founder or the Business Head, and the brand itself and its money stay closed. docs/04 §3 note 4.
 
 ### Q-36 Departments for two Agency services
 
@@ -508,6 +517,58 @@ Who chases if it is late: the Head of Sales?
 **Question:** Requests to HR, complaints included, can be read by HR, the Business Head and the Founder. Who may read a complaint about the Business Head?
 
 **Answer:** Only the Founder (user, 2026-12-27), and the person who wrote it. The form asks who reads it before anything is typed. Other requests stay as they are: HR, the Business Head and the Founder read them. docs/04 §3 note 15.
+
+### Q-46 The prototype as the target
+
+**Question:** The build papers call `prototype/index.html` a reference for wording and layout only. Is it the target?
+
+**Answer:** Yes (user, 28 Dec 2026): the design and the KPIs of the panel are to be the same as the prototype. This replaces "wording and layout reference only" wherever it still stands. Later decisions in this file, docs/04 and the hard rules win over the prototype, and no number is invented.
+
+### Q-47 What an employee sees of the KPIs
+
+**Question:** In the prototype an employee also sees the KPIs of their department. Should they?
+
+**Answer:** No (user, 28 Dec 2026): only KPIs that help them in their own work: their tasks, issues and blockers, the green, amber or red of the projects they work on, their daily updates and the quality of their work.
+
+### Q-48 One total score per person
+
+**Question:** The prototype gives each person one score (30 % work finished, 30 % on time, 20 % daily updates, 20 % quality). G-11 says that unlike metrics are never combined into one score. Should there be one?
+
+**Answer:** Yes (user, 28 Dec 2026), for people only: an exception to G-11. Only the Founder, the Business Head and HR see it. The person does not see their own score, and nobody else does. Everything else in G-11 stays.
+
+**Everybody gets their work as tasks (answered 28 December 2026).** Finance, HR, Talent, Sales, Sales Operations, the Account Managers and the heads get their regular work as tasks too, so that everybody is scored in the same way. There is no separate score from the KPIs of a role.
+
+**Who checks this regular work (answered 28 December 2026).** The Head of Sales checks the tasks of the sales people (Sales and Sales Operations), HR checks those of Talent, and the Business Head the rest that has no Team Lead or unit head. The starter list (`templates/starter/task_templates.csv`) is accepted.
+
+### Q-49 Google Sheets, live
+
+**Question:** On 24 December 2026 the user decided "panel only", with no Google Sheets. Is loading CSV files enough, or should Google Sheets be connected live?
+
+**Answer:** Connected live (user, 28 Dec 2026). The team fills in sheets at any time of the day; the panel takes each change in real time, open pages show it, and an issue written in a sheet raises its alert at once, not when somebody uploads a file. This replaces the decision of 24 December (docs/02 F28, Q-42). Entering data in the panel and loading CSV files stay possible.
+
+**Client problems (answered 28 December 2026).** The Founder is told at once about **every** new client problem, a small one too, together with whoever answers it and the Business Head (alert rule `client_issue_raised`).
+
+**Daily updates (answered 28 December 2026).** Not from a sheet: everybody writes the daily update in the panel themselves, because it counts for the score. There is no connected sheet for daily updates.
+
+### Q-50 The Head of Sales gives tasks
+
+**Question:** Until now the Head of Sales read and checked the tasks of Sales and Sales Operations (Q-48) and gave none. Should they give tasks, and to whom?
+
+**Answer:** Yes, to anybody in the company (user, 31 Dec 2026), as the Business Head. Afterwards they change or cancel what they gave themselves, and the tasks of the people of Sales and Sales Operations. Having given somebody a task opens none of that person's other tasks. Who checks the work stays as it was: the Team Lead or head of that person, and nobody their own. Recurring work, HR and every other role stay as they are. docs/02 F8, docs/04 §3 note 26.
+
+**Do these tasks count in the score of the person who gets them (answered 31 December 2026)?** Yes, like every other task (Q-48).
+
+**Who answers a handoff to Sales or Sales Operations (answered 31 December 2026)?** The Head of Sales, as a Team Lead does for a department they lead; before, only the Business Head and the Founder could, and they still can. The Head of Sales never answers one they asked for themselves. docs/02 F9, docs/04 §3 note 26.
+
+### Q-51 Chats between people
+
+**Question:** The Inbox holds only remarks on a record. Should people also write to each other directly, and in groups, as in Slack?
+
+**Answer:** Yes, everybody (user, 31 Dec 2026): a new chat with a colleague, and group chats that have a name. docs/03 §4 "Chats between people", docs/04 §3 note 27.
+
+**Who reads them (answered 31 December 2026).** Only the people who are in the chat. Not even the Founder.
+
+**Somebody added to a group later (answered 31 December 2026).** They read its old messages too.
 
 ---
 

@@ -1026,22 +1026,23 @@ export async function searchPeople(text: string): Promise<PersonInfo[]> {
   }));
 }
 
-/** Uploads one file into the remark's folder and attaches it (07_threads Section K). */
+/** Uploads one file into the folder of a remark (07_threads Section K) or of a chat between people, and attaches it. */
 export async function uploadAttachment(
-  threadId: string,
+  id: string,
   file: File,
+  to: "thread" | "chat" = "thread",
 ): Promise<Attachment> {
   const checked = await checkUpload(file);
   if (!checked.ok) throw new ThreadsError(checked.reason);
-  const path = uploadPath(threadId, crypto.randomUUID(), file.name);
+  const path = uploadPath(id, crypto.randomUUID(), file.name, to);
   const supabase = db();
   const { error: upload } = await supabase.storage
     .from("attachments")
     .upload(path, file, { contentType: checked.mime, upsert: false });
   if (upload) throw new ThreadsError(`${file.name} could not be uploaded.`);
   const { error } = await supabase.from("attachments").insert({
-    record_type: "thread",
-    record_id: threadId,
+    record_type: to,
+    record_id: id,
     storage_path: path,
     name: file.name.slice(0, 200),
     size_bytes: file.size,

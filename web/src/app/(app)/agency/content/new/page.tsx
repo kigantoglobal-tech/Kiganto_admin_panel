@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import {
   istToday,
@@ -6,8 +7,9 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
-import { BackLink } from "../../influencers/_components/parts";
 import { NewPostForm } from "../_components/forms";
 import { ContentNoAccess } from "../_components/parts";
 import { loadOptions } from "../_lib/data";
@@ -32,17 +34,27 @@ export default async function NewPostPage({
       <ErrorState description="The form could not be loaded. Try again in a moment." />
     );
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <BackLink href="/agency/content">Back to the calendar</BackLink>
-        <h1 className="mt-1 text-2xl font-semibold">New post</h1>
-      </div>
-      <NewPostForm
-        brands={options.brands}
-        owners={isTeamLead(me.role) ? options.owners : null}
-        brandId={brand && UUID.test(brand) ? brand : null}
-        plannedAt={`${isDay(day) ? day : addDays(istToday(), 7)}T18:00`}
+    <Page>
+      <PageHead
+        above={
+          <CancelLink
+            href="/agency/content"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
+        title="New post"
+        lede="It starts as an idea on the brand's calendar. The account, the creative and the SOW line follow on its own page."
       />
-    </div>
+      <Card>
+        <NewPostForm
+          brands={options.brands}
+          owners={isTeamLead(me.role) ? options.owners : null}
+          brandId={brand && UUID.test(brand) ? brand : null}
+          plannedAt={`${isDay(day) ? day : addDays(istToday(), 7)}T18:00`}
+        />
+      </Card>
+    </Page>
   );
 }

@@ -9,7 +9,7 @@
 --      included), so a schema added later is covered too.
 -- Fixtures are fictional and live in this rolled-back transaction.
 begin;
-select plan(9);
+select plan(10);
 
 update public.people set auth_user_id = id where id = 'a0000000-0000-4000-8000-000000000010';
 
@@ -91,8 +91,17 @@ select is_empty(
 select is_empty(
   $$ select f.fn from project_fns f
      where pg_temp.code_only(f.prosrc) ~* pg_temp.set_role_re()
-        or pg_temp.code_only(f.prosrc) ~* 'set_config\s*\(\s*''(role|session_authorization)''' $$,
-  'no project function switches role in its body (SET ROLE, SET SESSION AUTHORIZATION, set_config(''role'', ...))');
+        or (pg_temp.code_only(f.prosrc) ~* 'set_config\s*\(\s*''(role|session_authorization)'''
+            and f.fn not in ('sheet_rows_take(uuid,text[],jsonb,boolean,uuid)', 'sheet_outbox(uuid,text[],integer,uuid)')) $$,
+  'no project function switches role in its body (SET ROLE, SET SESSION AUTHORIZATION, set_config(''role'', ...)), but the two of P5 sheets');
+-- P5 sheets (20261229000000): the two that write and read a connected Google Sheet give up the service role for that of a
+-- signed-in person, so that row security and the guards hold. Only down, and back to what the caller was: never to another
+-- role named in the text, never as a definer, never for a caller who is signed in.
+select is((select string_agg(p.proname || ' ' || p.prosecdef || ' ' || has_function_privilege('authenticated', p.oid, 'execute') || ' ' || has_function_privilege('anon', p.oid, 'execute') || ' '
+             || (select string_agg(distinct m[1], ' ' order by m[1]) from regexp_matches(pg_temp.code_only(p.prosrc), 'set_config\s*\(\s*''role''\s*,\s*([^,]+),', 'gi') m), '; ' order by p.proname)
+           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('sheet_rows_take', 'sheet_outbox')),
+  'sheet_outbox false false false ''authenticated'' v_role_was; sheet_rows_take false false false ''authenticated'' v_role_was',
+  'the two switch to authenticated and back, run as their caller, and nobody signed in calls them');
 select is(
   array['begin; set local role service_role; end' ~* pg_temp.set_role_re(),
         'execute ''SET ROLE postgres''' ~* pg_temp.set_role_re(),

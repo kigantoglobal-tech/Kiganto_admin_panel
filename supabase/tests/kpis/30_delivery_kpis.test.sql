@@ -1,4 +1,4 @@
--- P4-T03: the 56 KPIs of Team Leads, employees and the seven department scorecards. For each: a known seed gives a
+-- P4-T03: the 55 KPIs of Team Leads, employees and the seven department scorecards. For each: a known seed gives a
 -- value worked out by hand in the comment; a missing input gives data_complete = false; an empty period is not a 0; and
 -- an edit made after the period has ended does not change it. Who reads them is in 31_delivery_access.
 --
@@ -115,10 +115,10 @@ select pg_temp.i(c), 'KPID-' || c, 'Kpi ' || c, pg_temp.dept(d), pg_temp.i('lead
        pg_temp.at(due), pg_temp.at(sub), pg_temp.at(rev), pg_temp.at(app), pg_temp.at(clo), fp, url, pg_temp.at('02-20 10:00')
 from (values
   ('T1', 'social_media', 'anu', 's',  'approved',          '03-04 18:30', '03-04 10:00', '03-04 18:30', '03-04 18:30', null, true, null),       -- exactly on time
-  ('T2', 'social_media', 'anu', 'xl', 'closed',            '03-05 18:30', '03-05 09:00', null, null, '03-06 11:00', null, 'https://example.test/t2'),  -- handed in on time, closed late
+  ('T2', 'social_media', 'anu', 'xl', 'closed',            '03-06 18:30', '03-05 09:00', null, null, '03-07 11:00', null, 'https://example.test/t2'),  -- handed in on time, closed late
   ('T3', 'social_media', 'ben', 'm',  'closed',            '03-06 18:30', null, '03-05 10:00', null, '03-06 10:00', false, null),                -- on time
   ('T4', 'social_media', 'ben', 'l',  'cancelled',         '03-06 18:30', null, null, null, null, null, null),
-  ('T5', 'social_media', 'ben', 'xs', 'in_progress',       '03-09 23:59', null, null, null, null, null, null),
+  ('T5', 'social_media', 'ben', 'xs', 'in_progress',       '03-07 23:59', null, null, null, null, null, null),
   ('T6', 'social_media', 'anu', 's',  'submitted',         '04-20 18:30', '03-06 09:30', null, null, null, null, null),                         -- waits for its review
   ('SE1', 'seo', 'chi', 's', 'closed',                     '03-04 18:30', null, null, null, '03-04 12:00', null, null),
   ('SE2', 'seo', 'chi', 's', 'approved',                   '03-06 18:30', null, null, '03-06 12:00', null, null, null),                         -- approved, not closed
@@ -295,8 +295,8 @@ set local session_replication_role = origin;
 -- =====================================================================================================
 -- Every KPI: the registry, before the first record, and one scorecard for the department and its lead
 -- =====================================================================================================
-select is((select count(*)::int from kpi.registry_delivery()), 56, 'registry_delivery: the 56 KPIs');
-select is_empty($$ select d.code from public.kpi_definitions d where d.role in ('team_lead', 'employee') and d.code not in (select r.code from kpi.registry_delivery() r) $$, 'none of the Team Lead and employee KPIs is missing');
+select is((select count(*)::int from kpi.registry_delivery()), 55, 'registry_delivery: the 55 KPIs');
+select is_empty($$ select d.code from public.kpi_definitions d where d.role in ('team_lead', 'employee') and not d.retired and d.code not in (select r.code from kpi.registry_delivery() r union all select r.code from kpi.registry_prototype() r) $$, 'none of the Team Lead and employee KPIs is missing');
 select is_empty($$ select r.code from kpi.registry_delivery() r where r.snapshot $$, 'none reads only how things are now');
 create temp table span on commit drop as select r.code, s.f, s.t, case when r.code like 'EMP%' then 'person:anu' else pg_temp.home(r.code) end as who from kpi.registry_delivery() r cross join lateral pg_temp.span(r.code) s;
 select is(array(select code || ' ' || pg_temp.got(code, who, '2023-01-01', '2023-01-31') from span where code not like 'EMP%' order by code),
@@ -304,12 +304,12 @@ select is(array(select code || ' ' || pg_temp.got(code, who, '2023-01-01', '2023
 select is(array(select code || ' ' || pg_temp.got(code, who, '2025-01-01', '2025-01-03') from span where code like 'EMP%' order by code),
   '{EMP-01 -/- - [0] incomplete,EMP-02 -/- - [0] incomplete,EMP-03 -/- - [0] incomplete,EMP-04 -/- - [0] incomplete,EMP-05 -/- - [0] incomplete,EMP-06 -/- - [0] incomplete}'::text[], 'the same for the employee');
 select is(array(select code || ' ' || pg_temp.got(code, who, '2025-08-04', '2025-08-04') from span
-                where code not in ('TL-04', 'EMP-04', 'TL-05', 'AI-04', 'TEC-06', 'SOC-04', 'SEO-02', 'SEO-03', 'SEO-04', 'ADS-02', 'ADS-03', 'ADS-04', 'ADS-05', 'ADS-06', 'ADS-07') order by code),
+                where code not in ('TL-04', 'EMP-04', 'TL-05', 'AI-04', 'TEC-06', 'SOC-04', 'SEO-02', 'SEO-03', 'SEO-04', 'ADS-02', 'ADS-03', 'ADS-05', 'ADS-06', 'ADS-07') order by code),
           array(select code || ' 0/' || case when code in ('TL-07', 'TEC-04') then '- 0' else '0 -' end || ' [0] complete' from span
-                where code not in ('TL-04', 'EMP-04', 'TL-05', 'AI-04', 'TEC-06', 'SOC-04', 'SEO-02', 'SEO-03', 'SEO-04', 'ADS-02', 'ADS-03', 'ADS-04', 'ADS-05', 'ADS-06', 'ADS-07') order by code),
+                where code not in ('TL-04', 'EMP-04', 'TL-05', 'AI-04', 'TEC-06', 'SOC-04', 'SEO-02', 'SEO-03', 'SEO-04', 'ADS-02', 'ADS-03', 'ADS-05', 'ADS-06', 'ADS-07') order by code),
   'a day on which nothing was due: 0 of 0 and no value (a count is 0), complete');
 select is(array(select code || ' ' || pg_temp.got(code, case when who = 'department:social_media' then 'person:lead' else 'person:lead2' end) from span where code !~ '^(EMP|TL)' order by code),
-          array(select code || ' ' || pg_temp.got(code, who) from span where code !~ '^(EMP|TL)' order by code), 'a department''s 43 KPIs: its Team Lead reads the same number');
+          array(select code || ' ' || pg_temp.got(code, who) from span where code !~ '^(EMP|TL)' order by code), 'a department''s 42 KPIs: its Team Lead reads the same number');
 select is(array(select code || ' ' || pg_temp.got(code, 'person:lead') from span where code like 'TL%' order by code),
           array(select code || ' ' || pg_temp.got(code, 'department:social_media') from span where code like 'TL%' order by code), 'and the same for the common ones of a lead with one department');
 
@@ -352,6 +352,10 @@ select is(array[pg_temp.got('TL-07'), pg_temp.split('TL-07')], '{4/- 4 [4] compl
 -- =====================================================================================================
 select is(array[pg_temp.got('EMP-01', 'person:anu'), pg_temp.got('EMP-01', 'person:ben')], '{2/10 20 [2] complete,3/4 75 [2] complete}'::text[], 'EMP-01: 2 of 10 points; 3 of 4');
 select is(pg_temp.with($$update public.tasks set approved_at = null where id = pg_temp.i('T1')$$, 'EMP-01', 'person:anu'), '0/8 0 [1] incomplete', 'EMP-01: approved with no time: incomplete');
+-- P5-L5: a task that falls due on a day its person does not work is nobody's lateness.
+select is(array[pg_temp.with($$insert into public.holidays (day, name) values ('2025-03-06', 'Fictional')$$, 'EMP-01', 'person:anu'), pg_temp.with($$update public.leave_requests set status = 'approved' where id = pg_temp.i('L2')$$, 'EMP-01', 'person:ben'),
+                pg_temp.with($$update public.people set working_days = '{1,2,3,4}' where id = pg_temp.i('ben')$$, 'EMP-01', 'person:ben')], '{2/2 100 [1] complete,3/3 100 [1] complete,3/3 100 [1] complete}'::text[],
+  'EMP-01: a holiday, approved leave and a day off are in neither sum');
 -- T2 was handed in on time and closed late; T3 was closed in time and never handed in.
 select is(array[pg_temp.got('EMP-02', 'person:anu'), pg_temp.got('EMP-02', 'person:ben')], '{2/2 100 [2] complete,1/2 50 [2] complete}'::text[], 'EMP-02: handed in by the due time');
 select is(pg_temp.with($$update public.tasks set closed_at = null where id = pg_temp.i('T3')$$, 'EMP-02', 'person:ben'), '0/1 0 [1] incomplete', 'EMP-02: finished, no time at all: incomplete');
@@ -443,21 +447,21 @@ select is(pg_temp.with($$alter table public.ad_accounts add column if not exists
   'ADS-02 with P3-T04: read at 00:47 on the 10th in India, when the 9th was not over in New York');
 select is((select count(*)::int from kpi.ads_02('2025-03-03', '2025-03-04') r cross join lateral jsonb_array_elements(r.breakdown) e where e ->> 'by' = 'accounts' and (e ->> 'num')::int > 0), 0,
   'ADS-02: before the 5th no account is called too slow or too fast (as the alert)');
--- Meta 7,000 rupees for 14 platform leads = 500; Google 6,000 for 2 qualified leads = 3,000.
-select is(array[pg_temp.got('ADS-03'), pg_temp.split('ADS-03')], array['-/0 - [2] complete',
-  'status:split_only=1, cost_per_lead:google_qualified_leads=300000 inr, spend:google_qualified_leads=600000 inr, leads:google_qualified_leads=2, cost_per_lead:meta_platform_leads=50000 inr, spend:meta_platform_leads=700000 inr, leads:meta_platform_leads=14'],
-  'ADS-03: platforms and kinds of lead apart, and no number for both');
-select is(pg_temp.with($$update public.ad_accounts set objective = 'awareness' where id = pg_temp.i('AG')$$, 'ADS-03'), '700000/14 50000 [1] complete', 'ADS-03: one kind only: 500 rupees a lead, in paise');
-select is(pg_temp.with($$update public.ad_metrics_daily set qualified_leads = null where ad_account_id = pg_temp.i('AG') and date = '2025-03-04'$$, 'ADS-03'), '700000/14 50000 [1] incomplete', 'ADS-03: leads the CRM has not judged: incomplete');
-select is(pg_temp.with($$update public.ad_accounts set objective = null where id = pg_temp.i('AG')$$, 'ADS-03'), '700000/14 50000 [1] incomplete', 'ADS-03: an account with no objective cannot be placed: incomplete');
-select is(pg_temp.with($$update public.ad_metrics_daily set leads = null where ad_account_id = pg_temp.i('AM') and date = '2025-03-04'$$, 'ADS-03'), '600000/2 300000 [1] incomplete', 'ADS-03: a day whose leads are not known: incomplete');
-select is(pg_temp.with($$update public.ad_metrics_daily set leads = 0; delete from public.ad_metrics_daily where ad_account_id = pg_temp.i('AG')$$, 'ADS-03'), '700000/0 - [1] complete', 'ADS-03: spend and no lead: no cost per lead, not 0');
--- Sales 10,000 rupees for 5 purchases = 2,000; traffic 1,000 for 50 results = 20.
-select is(array[pg_temp.got('ADS-04'), pg_temp.split('ADS-04')], array['-/0 - [2] complete',
-  'status:split_only=1, cost_per_result:meta_purchases=200000 inr, spend:meta_purchases=1000000 inr, results:meta_purchases=5, cost_per_result:meta_traffic=2000 inr, spend:meta_traffic=100000 inr, results:meta_traffic=50'],
-  'ADS-04: a purchase and a click are not one kind of result');
-select is(pg_temp.with($$update public.ad_accounts set objective = 'awareness' where id = pg_temp.i('AT')$$, 'ADS-04'), '1000000/5 200000 [1] complete', 'ADS-04: one kind only: 2,000 rupees a purchase');
-select is(pg_temp.with($$update public.ad_metrics_daily set results = null where ad_account_id = pg_temp.i('AT')$$, 'ADS-04'), '1000000/5 200000 [1] incomplete', 'ADS-04: results not known: incomplete');
+-- Meta 7,000 rupees for 14 platform leads = 500; Google 6,000 for 2 qualified leads = 3,000; sales 10,000 for 5 purchases =
+-- 2,000; traffic 1,000 for 50 results = 20.
+select is(array[pg_temp.got('ADS-03'), pg_temp.split('ADS-03')], array['-/0 - [4] complete',
+  'status:split_only=1, cost_per_result:google_qualified_leads=300000 inr, spend:google_qualified_leads=600000 inr, results:google_qualified_leads=2, cost_per_result:meta_platform_leads=50000 inr, spend:meta_platform_leads=700000 inr, results:meta_platform_leads=14, cost_per_result:meta_purchases=200000 inr, spend:meta_purchases=1000000 inr, results:meta_purchases=5, cost_per_result:meta_traffic=2000 inr, spend:meta_traffic=100000 inr, results:meta_traffic=50'],
+  'ADS-03: platforms and kinds of result apart, a lead and a purchase too, and no number for them all');
+-- One account left at a time: the others want awareness, which has no result.
+create function pg_temp.alone(p_keep text, p_change text default 'select 1') returns text language sql as $$
+  select pg_temp.with(format('update public.ad_accounts set objective = ''awareness'' where id <> all (%L::uuid[]); %s', array(select pg_temp.i(k) from unnest(string_to_array(p_keep, ',')) k), p_change), 'ADS-03') $$;
+select is(pg_temp.alone('AM'), '700000/14 50000 [1] complete', 'ADS-03: one kind only: 500 rupees a lead, in paise');
+select is(pg_temp.alone('AS'), '1000000/5 200000 [1] complete', 'ADS-03: one kind only: 2,000 rupees a purchase');
+select is(pg_temp.alone('AM,AG', $$update public.ad_metrics_daily set qualified_leads = null where ad_account_id = pg_temp.i('AG') and date = '2025-03-04'$$), '700000/14 50000 [1] incomplete', 'ADS-03: leads the CRM has not judged: incomplete');
+select is(pg_temp.alone('AM,AG', $$update public.ad_accounts set objective = null where id = pg_temp.i('AG')$$), '700000/14 50000 [1] incomplete', 'ADS-03: an account with no objective cannot be placed: incomplete');
+select is(pg_temp.alone('AM,AG', $$update public.ad_metrics_daily set leads = null where ad_account_id = pg_temp.i('AM') and date = '2025-03-04'$$), '600000/2 300000 [1] incomplete', 'ADS-03: a day whose leads are not known: incomplete');
+select is(pg_temp.alone('AM', $$update public.ad_metrics_daily set leads = 0$$), '700000/0 - [1] complete', 'ADS-03: spend and no lead: no cost per lead, not 0');
+select is(pg_temp.alone('AS,AT', $$update public.ad_metrics_daily set results = null where ad_account_id = pg_temp.i('AT')$$), '1000000/5 200000 [1] incomplete', 'ADS-03: results not known: incomplete');
 -- 80,000 rupees over 20,000. The average of the days' ratios (4, 0 and 6) would be 3.33.
 select is(pg_temp.got('ADS-05'), '8000000/2000000 4 [1] complete', 'ADS-05: ROAS 4, the sum over the sum');
 select is(pg_temp.with($$update public.ad_accounts set objective = 'sales' where id = pg_temp.i('AG'); update public.ad_metrics_daily set revenue = 300000, purchases = 1 where ad_account_id = pg_temp.i('AG')$$, 'ADS-05'), '-/0 - [2] complete', 'ADS-05: Meta and Google count revenue by different windows: no ROAS of both');
@@ -659,9 +663,9 @@ insert into edit (code, who, what, change) values
   ('ADS-01', null, 'the planned day taken out', $$update public.ad_campaigns set planned_launch_on = null where id = pg_temp.i('C12')$$),
   ('ADS-01', null, 'the campaign archived', $$update public.ad_campaigns set status = 'ARCHIVED' where id = pg_temp.i('C12')$$),
   ('ADS-02', null, 'the budget changed', $$update public.ad_accounts set monthly_budget = 1000000 where id = pg_temp.i('AM')$$),
-  ('ADS-03', null, 'the objective changed', $$update public.ad_accounts set objective = 'sales' where id = pg_temp.i('AG')$$),
-  ('ADS-04', null, 'the objective changed', $$update public.ad_accounts set objective = 'leads' where id = pg_temp.i('AS')$$),
-  ('ADS-05', null, 'the objective changed', $$update public.ad_accounts set objective = 'leads' where id = pg_temp.i('AS')$$),
+  ('ADS-03', null, 'the objective changed', $$update public.ad_accounts set objective = 'awareness' where id = pg_temp.i('AG')$$),
+  ('ADS-03', null, 'the objective of a shop changed', $$update public.ad_accounts set objective = 'awareness' where id = pg_temp.i('AS')$$),
+  ('ADS-05', null, 'the objective changed', $$update public.ad_accounts set objective = 'awareness' where id = pg_temp.i('AS')$$),
   ('ADS-06', null, 'a campaign no longer a priority', $$update public.ad_campaigns set priority = false where id = pg_temp.i('C10')$$),
   ('ADS-06', null, 'the campaign paused', $$update public.ad_campaigns set status = 'PAUSED' where id = pg_temp.i('C10')$$),
   ('ADS-06', null, 'the check corrected', $$update public.tracking_checks set capi_ok = true where id = pg_temp.i('K2')$$),
@@ -854,8 +858,8 @@ select is_empty($$
   'L-4: still_open with the last day, up to and with that day and not after it; for each of the last 200 days');
 select ok(kpi.breakdown_ok((kpi.delivery_open(row('department', null, 1, 1, 1, '{}', true, null)::kpi.result, 'INF-06', work.local_date(now()) - 1)).breakdown), 'in the form the engine takes');
 select is((kpi.delivery_open(row('department', null, null, null, null, '{}', false, null)::kpi.result, 'INF-06', work.local_date(now()) - 1)).breakdown, null, 'a row without numbers says incomplete already');
-select is((select count(*)::int from kpi.registry_delivery() r where r.measures ~ '(still counts|still arrive for 31 days after the period|counts until the end of the next period)[.]$'), 35,
-  'L-4: the measures text of 35 KPIs says until when something counts; the database times the other 21 itself');
+select is((select count(*)::int from kpi.registry_delivery() r where r.measures ~ '(still counts|still arrive for 31 days after the period|counts until the end of the next period)[.]$'), 34,
+  'L-4: the measures text of 34 KPIs says until when something counts; the database times the other 21 itself');
 
 -- ---- Steps that are only in the audit log ----
 select is(array[pg_temp.changed_on('content_items', 'P1', '03-03 09:00', '{"status": "client_review"}', 'SOC-02'), pg_temp.changed_on('content_items', 'P1', '03-03 11:00', '{"status": "client_review"}', 'SOC-02')],
@@ -885,7 +889,7 @@ select is(pg_temp.with($$update public.ad_metrics_daily set revenue = 7000000 wh
 -- =====================================================================================================
 -- Through the engine
 -- =====================================================================================================
-select lives_ok($$ select kpi.compute(r.code, '2025-03-09') from kpi.registry_delivery() r $$, 'kpi.compute writes all 56 for that week, month and cycle: every breakdown is in the form the engine takes');
+select lives_ok($$ select kpi.compute(r.code, '2025-03-09') from kpi.registry_delivery() r $$, 'kpi.compute writes all 55 for that week, month and cycle: every breakdown is in the form the engine takes');
 select is((select numerator::text || ' ' || denominator || ' ' || actual_value || ' ' || data_complete from public.kpi_measurements
            where kpi_code = 'TL-02' and subject_type = 'department' and subject_id = pg_temp.dept('social_media') and period_start = '2025-03-03'), '5 14 35.71 true', 'and the row holds the number');
 select is((select count(*)::int from public.kpi_measurements m join kpi.registry_delivery() r on r.code = m.kpi_code
@@ -897,20 +901,20 @@ select is_empty($$ select m.kpi_code from public.kpi_measurements m join kpi.reg
 -- final 32 days on: worked out again on the night after 10 April, no more after 11 April.
 create function pg_temp.google_cpl() returns text language sql as $$
   select string_agg(e ->> 'num', ', ') from public.kpi_measurements m cross join lateral jsonb_array_elements(m.breakdown) e
-  where m.kpi_code = 'ADS-03' and m.subject_type = 'department' and m.period_start = '2025-03-03' and e @> '{"by": "cost_per_lead", "key": "google_qualified_leads"}' $$;
+  where m.kpi_code = 'ADS-03' and m.subject_type = 'department' and m.period_start = '2025-03-03' and e @> '{"by": "cost_per_result", "key": "google_qualified_leads"}' $$;
 update public.ad_metrics_daily set qualified_leads = 2 where ad_account_id = pg_temp.i('AG') and date = '2025-03-03';
 select is(pg_temp.google_cpl(), '300000', 'a lead that arrives late is not in the row yet');
-select is(kpi.delivery_late_ads('2025-04-10') - 'rows', '{"day": "2025-04-10", "periods": 3, "failures": []}'::jsonb, 'delivery_late_ads: that week of ADS-02, ADS-03 and ADS-04; March of ADS-05 is still compute_all''s');
+select is(kpi.delivery_late_ads('2025-04-10') - 'rows', '{"day": "2025-04-10", "periods": 2, "failures": []}'::jsonb, 'delivery_late_ads: that week of ADS-02 and ADS-03; March of ADS-05 is still compute_all''s');
 select is(pg_temp.google_cpl(), '200000', 'and now it is: 6,000 rupees for 3 leads');
 update public.ad_metrics_daily set qualified_leads = 9 where ad_account_id = pg_temp.i('AG') and date = '2025-03-03';
 select is(kpi.delivery_late_ads('2025-04-11') ->> 'periods', '0', 'a day later the week is final');
 select is(pg_temp.google_cpl(), '200000', 'and keeps its number');
-select is((select day || ' ' || kpis || ' ' || (finished_at is not null)::text || ' ' || failures from kpi.runs order by id desc offset 1 limit 1), '2025-04-10 4 true []', 'kpi.runs has a line for it');
+select is((select day || ' ' || kpis || ' ' || (finished_at is not null)::text || ' ' || failures from kpi.runs order by id desc offset 1 limit 1), '2025-04-10 3 true []', 'kpi.runs has a line for it');
 select throws_ok($$ select private.schedule_kpi_late_ads_job() $$, '55000', null, 'its job is refused outside staging and production');
 select is(private.schedule_kpi_late_ads_job(true), 0, 'and a migration there schedules nothing');
 select set_config('app.environment', 'staging', true);
 select is(array[private.schedule_kpi_late_ads_job(), private.schedule_kpi_late_ads_job()], array[1, 1], 'staging: scheduled, and safe to repeat');
-select results_eq($$ select schedule::text, command::text from cron.job where jobname = 'kiganto-kpi-late-ads' $$, $$ values ('45 19 * * *', 'select kpi.delivery_late_ads()') $$, 'one job: 19:45 UTC, 01:15 IST');
+select results_eq($$ select schedule::text, command::text from cron.job where jobname = 'kiganto-kpi-late-ads' $$, $$ values ('45 19 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select kpi.delivery_late_ads()') $$, 'one job: 19:45 UTC, 01:15 IST');
 
 select * from finish();
 rollback;

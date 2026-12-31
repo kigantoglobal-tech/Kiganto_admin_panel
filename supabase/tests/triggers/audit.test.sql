@@ -19,8 +19,8 @@ select pg_temp.set('test.first_id', (select coalesce(max(id), 0)::text from publ
 -- ---- coverage, exclusions and drift -------------------------------------------------------------------------
 -- The one exclusion list: audit_log and the tables written only by sync jobs or cron (see 05_audit).
 select is(audit.excluded_tables(),
-  '{audit_log,ad_metrics_daily,ad_spend_intraday,social_metrics_daily,seo_metrics_daily,kpi_measurements,work_sheet_rows,sync_runs,notifications,alert_events,calendar_busy}'::name[],
-  'the exclusion list is exactly audit_log plus the sync- and cron-only tables');
+  '{audit_log,ad_metrics_daily,ad_spend_intraday,social_metrics_daily,seo_metrics_daily,kpi_measurements,work_sheet_rows,sync_runs,notifications,alert_events,calendar_busy,sheet_rows,chats,chat_members,chat_messages}'::name[],
+  'the exclusion list is exactly audit_log, the sync- and cron-only tables and the chats between people (Q-51)');
 select is(
   array(select x::text from unnest(audit.excluded_tables()) x
         where to_regclass('public.' || x) is null order by 1),
@@ -37,8 +37,8 @@ select is(
         where t.tgname in ('audit_row_change', 'audit_truncate') and c.relname = any (audit.excluded_tables())
         order by 1),
   '{}'::text[], 'no excluded table has an audit trigger');
-select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 111,
-  '111 of the 122 tables are audited');
+select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 114,
+  '114 of the 126 tables are audited');
 -- tgtype 29 = row (1) + insert (4) + delete (8) + update (16), after.
 select is(
   array(select t.tgrelid::regclass::text from pg_trigger t where t.tgname = 'audit_row_change' and t.tgtype <> 29 order by 1),
@@ -65,8 +65,9 @@ select is(
   array['candidates.name', 'candidates.source', 'imports.file_sha256', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
         'people_private.documents_complete', 'people_private.documents_due_on', 'performance_reviews.correction_reason', 'performance_reviews.goals',
         'performance_reviews.improvements', 'performance_reviews.kpi_snapshot', 'performance_reviews.person_comment',
-        'performance_reviews.score', 'performance_reviews.strengths', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_complete and documents_due_on, candidates.name, candidates.source and what a performance review says (P4-T05)');
+        'performance_reviews.score', 'performance_reviews.strengths', 'push_subscriptions.auth', 'push_subscriptions.p256dh',
+        'sheet_files.channel_id', 'sheet_files.shared', 'sheet_tabs.content_hash'],
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_complete and documents_due_on, candidates.name, candidates.source, what a performance review says (P4-T05), and who a connected sheet is shared with, its channel and its hash (P5 sheets)');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a

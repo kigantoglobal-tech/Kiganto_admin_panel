@@ -1,4 +1,4 @@
--- P4-T02: the registry of the 35 KPIs, who reads them (docs/04 §3 and note 9: HR none made of money), and that the records
+-- P4-T02: the registry of the 34 KPIs, who reads them (docs/04 §3 and note 9: HR none made of money), and that the records
 -- behind them open for those who may read them. The 14 seeded users; fixtures are rolled back.
 begin;
 select plan(20);
@@ -30,9 +30,9 @@ create function pg_temp.matrix(q text) returns text language sql as $$ select st
 
 -- ---- registry --------------------------------------------------------------------------------------------
 select is((select string_agg(r.code, ',' order by r.code) from kpi.registry_commercial_people() r),
-  (select string_agg(d.code, ',' order by d.code) from public.kpi_definitions d where d.role in ('sales_head', 'sales_exec', 'sales_ops', 'account_manager', 'hr', 'talent')),
+  (select string_agg(d.code, ',' order by d.code) from public.kpi_definitions d where d.role in ('sales_head', 'sales_exec', 'sales_ops', 'account_manager', 'hr', 'talent') and not d.retired),
   'every KPI of these six roles is registered, and no other');
-select is((select count(*)::int from kpi.registry_commercial_people()), 35, 'they are 35');
+select is((select count(*)::int from kpi.registry_commercial_people()), 34, 'they are 34');
 select is((select count(*)::int from kpi.registry_commercial_people() r where r.snapshot), 0, 'none is a snapshot: each can be worked out again for a past period');
 
 -- ---- a run on the seed -------------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ create temp table run on commit drop as select kpi.compute_all() as r;
 select is((select r -> 'failures' from run), '[]'::jsonb, 'compute_all: none fails');
 create temp table mine on commit drop as
   select m.* from public.kpi_measurements m join kpi.registry_commercial_people() r on r.code = m.kpi_code where work.local_date(now()) - 1 between m.period_start and m.period_end;
-select is((select count(distinct kpi_code)::int from mine), 35, 'each has a row for the period that holds yesterday');
+select is((select count(distinct kpi_code)::int from mine), 34, 'each has a row for the period that holds yesterday');
 select is((select string_agg(distinct subject_type, ',') from mine), 'company,person', 'only rows for the company and for people: no unit, no department');
 select is_empty($$ select m.kpi_code from mine m join public.kpi_definitions d on d.code = m.kpi_code join public.people p on p.id = m.subject_id where p.role <> d.role $$,
   'a person has the KPIs of their own role only');

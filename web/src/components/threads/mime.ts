@@ -134,11 +134,12 @@ export async function checkUpload(file: File): Promise<SniffResult> {
   return sniffMime(head, file.name);
 }
 
-/** A storage object name the bucket policy accepts: thread/<thread>/<uuid>/<file>. */
+/** A storage object name the bucket policies accept: thread/<thread>/<uuid>/<file>, chat/<chat>/<uuid>/<file>. */
 export function uploadPath(
-  threadId: string,
+  id: string,
   fileId: string,
   name: string,
+  to: "thread" | "chat" = "thread",
 ): string {
   const safe =
     name
@@ -147,5 +148,5 @@ export function uploadPath(
       .replace(/\s+/g, "-")
       .replace(/^[.-]+/, "")
       .slice(0, 120) || "file";
-  return `thread/${threadId}/${fileId}/${safe}`;
+  return `${to}/${id}/${fileId}/${safe}`;
 }

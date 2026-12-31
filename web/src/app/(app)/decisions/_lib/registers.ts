@@ -1,5 +1,5 @@
 import { requireMe } from "@/lib/auth/require-me";
-import { istDateKey } from "@/lib/format";
+import { formatDate, istDateKey } from "@/lib/format";
 import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween } from "./days";
@@ -60,14 +60,7 @@ export function dayText(
   value: string | null | undefined,
   missing = "Not set",
 ): string {
-  if (!value) return missing;
-  const d = new Date(`${value}T12:00:00+05:30`);
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  }).format(d);
+  return formatDate(value || null, { missing });
 }
 
 export interface AlertBadgeCount {
@@ -204,6 +197,14 @@ const KNOWN: readonly [RegExp, string][] = [
   [
     /choose somebody who works here/,
     "This person has left. Choose somebody who works here.",
+  ],
+  [
+    /choose somebody of Sales or Sales Operations/,
+    "Choose somebody of Sales or Sales Operations: the task of this handoff is for them.",
+  ],
+  [
+    /due time is over already/,
+    "This due time is over already. Choose a later one.",
   ],
   [/this handoff is closed/, "This handoff is closed already."],
   [

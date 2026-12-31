@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { AlertPopover, AlertsProvider } from "@/components/alerts";
 import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
+import { LiveUpdates } from "@/components/live/LiveUpdates";
 import {
   PopoverProvider,
   type Viewer,
@@ -11,12 +12,14 @@ import {
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import { CommandPalette, paletteActions } from "./CommandPalette";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { Crumbs } from "./Crumbs";
 import { MobileNav } from "./MobileNav";
 import { MenuCountsProvider } from "./MenuCounts";
 import type { ShellPerson } from "./shell-types";
 import { Shortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { WayBack } from "./WayBack";
 
 /** True for ⌘K on a Mac and Ctrl+K elsewhere. */
 export function isPaletteShortcut(event: KeyboardEvent): boolean {
@@ -29,8 +32,8 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 }
 
 /**
- * The signed-in frame (docs/09 §2): sidebar, top bar, page, the bottom bar on
- * phones, the ⌘K palette and the keyboard shortcuts. Built by app/(app)/layout.tsx from the person's
+ * The signed-in frame (docs/09 §2): the top bar over the whole width, below it
+ * the menu and the page, the bottom bar on phones, the ⌘K palette and the keyboard shortcuts. Built by app/(app)/layout.tsx from the person's
  * role; it receives only the nav for that role and a few display fields.
  */
 export function AppShell({
@@ -70,37 +73,56 @@ export function AppShell({
   }, []);
 
   const frame = (
-    <div className="flex w-full flex-1">
+    <div className="flex w-full flex-1 flex-col">
       <a
         href="#main"
         className="bg-primary text-primary-foreground sr-only z-50 rounded-md px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <Sidebar entries={entries} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-30">
-          <TopBar
-            entries={entries}
-            person={person}
-            onOpenSearch={() => setPaletteOpen(true)}
-            remarks={viewer !== undefined}
-          />
-          <ConnectionBanner />
+      <TopBar
+        person={person}
+        onOpenSearch={() => setPaletteOpen(true)}
+        remarks={viewer !== undefined}
+      />
+      <div className="flex min-w-0 flex-1">
+        <Sidebar entries={entries} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Under the top bar, also after scrolling. */}
+          <div className="sticky top-14 z-20">
+            <ConnectionBanner />
+          </div>
+          <main
+            id="main"
+            tabIndex={-1}
+            data-bleed={fullBleed ? "" : undefined}
+            className={
+              fullBleed
+                ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
+                : "relative mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-2 pb-24 outline-none md:pb-20"
+            }
+          >
+            {/* A row of its own, also while it is empty: the line can touch
+                nothing, and the page does not move when it comes. */}
+            <div
+              data-page-top=""
+              className={
+                fullBleed
+                  ? "contents"
+                  : "mb-1 flex min-h-4 flex-wrap items-center justify-between gap-x-4 gap-y-1 has-[nav]:mb-3 has-[nav]:min-h-5 has-[nav]:pt-1"
+              }
+            >
+              <Crumbs entries={entries} />
+              {viewer ? (
+                <LiveUpdates role={viewer.role} personId={viewer.personId} />
+              ) : null}
+            </div>
+            {children}
+          </main>
         </div>
-        <main
-          id="main"
-          tabIndex={-1}
-          className={
-            fullBleed
-              ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
-              : "mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 outline-none md:px-6 md:pb-10"
-          }
-        >
-          {children}
-        </main>
       </div>
       <MobileNav entries={entries} person={person} />
+      {viewer ? <WayBack personId={viewer.personId} /> : null}
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

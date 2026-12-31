@@ -167,7 +167,7 @@ function Editor({
         <h2 id="rp-basics" className="text-base font-semibold">
           {roleName}: home and defaults
         </h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-1">
             <label htmlFor={ids.home} className="font-medium">
               Home layout

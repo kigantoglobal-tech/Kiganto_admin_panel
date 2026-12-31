@@ -26,10 +26,10 @@
 | YouTube Data and Analytics API | OAuth of the channel owner or manager | views, subscribers | — | daily | `social_metrics_daily` | 3 |
 | LinkedIn Community Management API | OAuth, app approval needed | page followers, post stats | — | daily | `social_metrics_daily` | 3 (if approved) |
 | WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status and STOP, by webhook | template messages | on event | `client_report_deliveries`, `brand_contacts` (later `notifications`) | 3 |
-| Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | nothing yet: bounces are not read (Q-03), so a mail to a dead address counts as sent | emails | on event | `notifications` | 1 |
+| Email (Brevo; also Gmail API or Resend) | API key | with Brevo: emails that came back, by webhook | emails | on event | `notifications`, `client_report_deliveries` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
-| Google Sheets and Drive (people sheets), **parked: panel only (F28)** | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
+| Google Sheets and Drive (F28) | Service account; each sheet is shared with its address (no domain-wide delegation) | the rows of connected sheets, who can open them | state column, row ids, the panel's changes, new tabs on request | notice + every minute | `sheet_files`, `sheet_tabs`, `sheet_rows` | 5 |
 | Meta Ad Library, Google Ads Transparency Center | see note | see note | — | weekly | `competitor_snapshots` | 3 |
 
 ## Notes per provider
@@ -61,7 +61,7 @@
   3. Give the system user the app as well (**Assign assets**, **Apps**), or no token can be made for it. Then, on the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
   4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`.
   5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. **`LIVE_CALLS` is one switch for everything:** from then on email, push, WhatsApp and Google Calendar are live too, wherever their own keys are set. Check those keys first.
-  6. Enter each ad account in the panel: **Ads**, **Add an ad account**, or the brand's **Ads** tab. Choose the brand and the platform, type the number with only its digits (without `act_`), and the currency. The time zone can stay as it is: the sync replaces it, like the name and the currency, by the platform's own at the first read. The Digital Marketing Head, a Team Lead or an Employee who works on the brand can do this; the cap, budget and targets are set by the first two.
+  6. Enter each ad account in the panel: **Performance ads**, **Add an ad account**, or the brand's **Ads** tab. Choose the brand and the platform, type the number with only its digits (without `act_`), and the currency. The time zone can stay as it is: the sync replaces it, like the name and the currency, by the platform's own at the first read. The Digital Marketing Head, a Team Lead or an Employee who works on the brand can do this; the cap, budget and targets are set by the first two.
   7. The account shows **Request sent** and "Waiting for access" until the sync has read it: within 20 minutes when step 1 is done. The first night then reads 35 days back; until that is finished the figures of yesterday, 7 days, 30 days and the month stay empty. The same happens when an archived account is brought back.
   8. On the account's page choose the **ads owner** (somebody on the brand; without one the Performance Ads Team Lead gets the alerts), the objective, the daily cap and, if there is no approved budget plan, the monthly budget. A Team Lead marks the priority campaigns under **Launch plan**.
 - **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
@@ -160,17 +160,30 @@
   3. Supabase, **Edge Functions**, **Secrets**: `GOOGLE_CALENDAR_SA_EMAIL` (the key file's `client_email`), `GOOGLE_CALENDAR_SA_KEY` (its `private_key`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email and push where their own secrets are set. Then delete the key file.
   4. `CRON_SECRET` and the Vault secrets `kiganto_functions_url` and `kiganto_cron_secret` as in docs/11 steps 6 and 7. The page shows "connected" after the first good run.
 
-### Google Sheets: one sheet per person (F28, parked)
+### Google Sheets (F28, Q-49)
 
-> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only.
+- **Access:** one Google Cloud service account. Its key file, whole, is the Vault secret `integ_google_sheets`; the connection is **Google Sheets** under Admin, Integrations. Scopes: `spreadsheets` and `drive.metadata.readonly`. It reaches only the sheets that are shared with its address. Set-up: docs/12 part 11.
+- **How a change arrives.** Three ways were compared in Google's documentation:
 
-- **Where:** a shared drive owned by the company, folder `settings.people_sheets_folder` (Q-42). Sheets in a shared drive stay with the company when someone leaves.
-- **Access:** one Google Cloud service account, added to that shared drive as Content manager. It needs the Sheets API and Drive API scopes `spreadsheets` and `drive.file`. Its key is in Vault and is never in `web/`.
-- **Make:** `files.copy` of a blank template into the folder, then `spreadsheets.batchUpdate` to write the header, add a protected range on row 1 (editors: the service account only), data validation per column, and a hidden column `_row_id`. Then `permissions.create`: writer for the person, reader for their manager and HR. Notification emails from Drive are turned off; our own welcome email carries the link.
-- **Read:** `spreadsheets.values.get` on the used range every 15 minutes, compared against `work_sheet_rows` by `_row_id`. New rows get an id written back in one `values.batchUpdate`. Quota: about 2 read calls per sheet per run; 200 people is well inside the default 300 reads per minute per project.
-- **Never:** the system never deletes a row, a column or a sheet. A header row that was changed by hand is put back at the next run and logged.
-- **Failures:** a sheet that cannot be opened (moved out of the drive, unshared) sets `work_sheets.status = 'sync_error'` and, after 3 runs, fires `work_sheet_sync_failed` to Portal Admin.
-- **Tests:** recorded fixtures for make, read and write-back; `LIVE_CALLS=1` only in staging.
+  | Way | For | Against |
+  | --- | --- | --- |
+  | `files.watch` (a notice from Google Drive) | nothing to set up in a sheet | a channel lasts a day at most and must be made again; Google promises no time and no delivery |
+  | an Apps Script trigger in each sheet | quick | somebody has to paste and allow a script in every sheet, and it runs under their account |
+  | reading the sheet again and again | always works, nothing to set up | up to a minute late; 60 readings a minute |
+
+  Used: the notice, with reading every minute under it. The panel is right without the notice; the notice makes it quicker. Google's push guide names no domain to verify; whether Google takes an address at `supabase.co` shows only with the real account. If it does not, the log says "no notice" and the sheets are read every minute.
+- **`sheets-webhook`** takes the notice. It reads no data from it. Google gives back the token of the channel, which the database works out again from `kiganto_cron_secret`; it is stored nowhere. A wrong one gets the same answer and does nothing.
+- **`sync-sheets`** runs up to 45 seconds. One reading for a whole file (`values:batchGetByDataFilter`, tabs by their number, so a renamed tab stays the same), dates as numbers of days, never as they are shown. The same content as last time: nothing more. Else only the rows that changed go to `sheet_rows_take`, at most 200 at a time.
+- **Writing:** `spreadsheets.batchUpdate` with typed cells, so a text that begins with `=` is never a formula. Just before writing, the tab is read again, because somebody may have moved rows or columns (next point). Notes and colours are set on the headings we know, the lists again when a brand, a person or a code was added. The two columns of the panel are not protected. Requests that delete are refused in our own code.
+- **Before anything is taken,** `sheet_rows_here` gets every row that changed, in one call: which rows are gone, and which have the cells of another one. After every writing the tab is read once more.
+- **Limits:** 60 readings and 60 writings a minute for one service account; a "slow down" ends the run and all wait a minute. 5,000 rows for a tab.
+- **Lines that move while the panel writes** (`land.ts`). Google takes a cell by the number of its line, and people insert, delete, sort and cut lines at the same moment. So before every writing the whole tab is read once more, and only a line whose own cells still say what they said at the first reading gets anything; the rest stays owed until the next look. The database is told what is about to be written and what every line said in those columns (`sheet_writing`; a table in `private`, emptied afterwards). The same writing asks Google for the lines as they stand then (`includeSpreadsheetInResponse`, `responseRanges`). If a cell is not where it belongs, the tab is read again, and every line that has a value of ours, neither had it before nor was to get it, gets back what it said, until a reading finds none; the value stays owed. When a run breaks off, the next one does the same by the note before it takes anything, so a value of the panel is never taken for something a person typed. This holds for every cell written by the number of its line: values, ids and the words in the last column.
+- **Which row is it still?** When the other cells of our line changed in the moment of our writing: one other cell is a correction, and both count. If the line says now what another line of the sheet said, or if two or more other cells are different, somebody pasted or typed something else over it. Then our value is taken out (or the cell gets what that other line said), and the row asks. Only the headings we know are compared: a column of one's own may change by itself (`=NOW()`).
+- **A tab from which nothing is taken,** look after look, for more than 5 minutes says so on the page **Google Sheets**, and what to check. It goes on trying, and the words go away by themselves.
+- **Known limit:** Google has no "write only if unchanged", and what stays is this. (1) What somebody types in the moment between our last reading and our writing, into the very cell that our value hits, is lost: in the right line the panel's value stands, in another one the cell goes back to what it said at that reading; in a line that is so new that no reading knows it, the cell is emptied, and the row says "Not complete yet". If somebody types another payment over the very line in that moment and only one cell besides the amount is different (the date, say), it cannot be told from a corrected date: the line keeps the panel's amount. (2) A formula in such a cell comes back as its value. (3) For a second or so another line can show the wrong value. (4) After a writing whose answer never came, a value that somebody typed is put back once if it is exactly one of those that were on their way and lines have moved: until the next look, and in a tab that was stopped until it is started again, for a day at most. After a day the note is thrown away. Taking a file off empties it at once; if a value of ours stood in a wrong line just then and the same file is connected again, it counts as typed. (5) A column inserted in the very moment of a writing whose answer never comes is not recognised. (6) A writing that hung at Google and is carried out only after a later look has finished can leave a value in another line, and that is then taken for typed. How Google itself orders its editors' changes and ours was not tried yet: no account is connected.
+- **Never:** daily updates (only their author hands them in, in the panel), delegations, sign-in domains. A service account has no space of its own in Google Drive, so the panel does not make files. "Make tabs for me" adds tabs to a sheet of yours.
+- **Failures:** a tab that cannot be written in (`write_refused`) does not stop the others, and "slow down" is no failure of a sheet. Else a short code on the file, longer pauses (1 to 15 minutes), after 3 in a row the alert `work_sheet_sync_failed`. `sync_runs` has a line when rows were read, when something failed, and at least every hour.
+- **Tests:** a made-up Google (`sync-sheets/fixtures.ts`) after the public reference; nothing was recorded, because no account is connected yet (G-12).
 
 ### Kiganto CRM and Finance Invoice
 
@@ -259,12 +272,31 @@ No answer says whether a lead like it exists. The website should have its own pr
 
 ### Email
 
-- **Option A (Resend):**
-  - verify the sending domain (SPF, DKIM, DMARC);
-  - from address per Q-03, e.g. `notifications@kiganto.com`.
-- **Option B (Gmail API):**
-  - a Workspace service account with domain-wide delegation sends as a group address;
-  - the Workspace sending limits apply.
+**Brevo** sends our email (Q-03, decided 28 Dec 2026). `EMAIL_PROVIDER` = `brevo`, `EMAIL_FROM`, `BREVO_API_KEY`; the steps, one by one, are in [docs/12](12-production-setup.md), part 11. `gmail` and `resend` still work (the end of that part). Code: `supabase/functions/_shared/brevo.ts`, chosen in `config.ts`. Nothing is sent without `LIVE_CALLS` = `1`, so staging never calls Brevo.
+
+What we rely on in Brevo's documentation, read on 28 Dec 2026:
+
+| What | Where |
+|---|---|
+| `POST https://api.brevo.com/v3/smtp/email`, header `api-key`; 201 with a `messageId` | [Send a transactional email](https://developers.brevo.com/reference/send-transac-email) |
+| `headers.idempotencyKey` in the body, a UUID, kept 30 minutes; a repeat is answered `duplicate_parameter` and not sent | [Idempotency](https://developers.brevo.com/docs/heterogenous-versions-batch-emails) |
+| 401 key, 402 no credits, 403 not allowed, 429 too many calls; error codes | [How it works](https://developers.brevo.com/docs/how-it-works) |
+| 1,000 calls a second on every plan | [Rate limits](https://developers.brevo.com/docs/api-limits) |
+| Free plan: 300 emails a day; up to 1,000 more wait at Brevo, the rest are **not delivered**; "Sent with Brevo" under each | [Limits of the free plan](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan) |
+| Unknown IP addresses can be refused, also with a good key; Brevo switches this on by itself after 30 days without a new address | [IP security](https://developers.brevo.com/docs/ip-security), [help page](https://help.brevo.com/hc/en-us/articles/5740111683858-Authorize-and-block-IP-addresses-for-API-and-SMTP-security) |
+| Brevo code, DKIM, DMARC | [Authenticate your domain](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC) |
+| Events, and the token of a webhook; after a 4xx or 5xx other than 429 an event is thrown away | [Events](https://developers.brevo.com/docs/transactional-webhooks), [Token](https://developers.brevo.com/docs/secured-webhooks), [Retries](https://developers.brevo.com/docs/retry-mechanism) |
+| `removeTrackingPixel` works on the Enterprise plan only; links are always rewritten | [Change of 29 Oct 2026](https://developers.brevo.com/changelog/2026/10/29) |
+
+The help pages (help.brevo.com) refuse automatic reading; what stands here about them comes from a search engine's extract. Whoever sets it up reads them once.
+
+- **No email twice.** Each email has a key made from our own id and the address. When Brevo does not answer, the panel asks once more at once with the same key: the answer says whether the first one had arrived. A client's report without an answer after that is "no answer", for a person to decide. A staff message is tried again, at most four times in all.
+- **What ends a try.** Tried again: 429, 5xx, no answer. Final, and a person has to act: `key_refused`, `ip_refused`, `sender_refused`, `account_refused`. Each writes a failed row on **Admin**, **Sync runs**, and the Portal Admin gets the alert "Email is not going out" (`integration_stale`) until an email goes out again.
+- **The daily limit.** `EMAIL_DAILY_LIMIT` is what the plan allows (without it: 300 with Brevo, no limit with the others). The database counts what went out in the last 24 hours. Notifications and digests stop at 80% of it, client reports at 90%, critical messages at 100%. What is over it waits and is looked at every 15 minutes: a notification up to 48 hours (then it is in the next digest), a digest three hours, a daily report until 9:00 pm. The Portal Admin gets the alert "The daily email limit is used up".
+- **Emails that come back** (edge function `email-webhook`; secret `BREVO_WEBHOOK_SECRET`, 32 characters or more). Hard bounce, blocked and invalid address: the email counts as not delivered. For a colleague, the Portal Admin gets the alert "Emails do not reach ...". For a client's contact, the report says so beside the name and the Account Manager gets an alert. Opens and clicks are never read or stored. With Gmail and Resend nothing comes back: an email to a dead address counts as sent.
+- **Privacy.** Every email asks Brevo not to track it, but Brevo follows that only on its Enterprise plan. So **Anonymous email tracking** has to be on in the account. Links in emails still go through an address of Brevo. Brevo keeps a log with addresses and subjects.
+- **No unsubscribe link:** these are messages about work and reports a client asked for. A colleague switches kinds off under **Settings**; a client's contact is unticked on the brand. None of our emails has an attachment.
+- **To check on the first real email** (the tests use answers written from the documentation): that a wrong key, a blocked address and an unknown sender give the codes above; that the webhook's token arrives as `Authorization`; and that `X-Mailin-custom` comes back with an event.
 - **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
 - **Client reports (P3-T09)** go out through the same provider and the same address (`EMAIL_FROM`), but read differently: the whole report is in the email, with no link and no word about the panel. Before the first one: the address has to be one a client may see (for example `Kiganto <reports@…>`, Q-03; TODO(user question, 2026-12-26): one address for both, or its own for clients), and its domain needs SPF, DKIM and DMARC, or clients' mail servers put it in spam. Replies are not read; the email names the Account Manager and their address.
 

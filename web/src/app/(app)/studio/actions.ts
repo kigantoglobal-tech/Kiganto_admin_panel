@@ -1,18 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
+import { moveHandoff } from "@/app/(app)/handoffs/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import type { TablesInsert, TablesUpdate } from "@/types/database";
 import { studioErrorMessage } from "./_lib/errors";
 import {
+  acceptReplacementSchema,
   briefSchema,
   categoryCode,
   categorySchema,
   checkSchema,
+  deliverReplacementSchema,
   filesSchema,
   handoverSchema,
   newCategorySchema,
@@ -91,7 +94,7 @@ export async function createItem(
   if (error || !data)
     return { error: studioErrorMessage(error, "item"), values: form.values };
   revalidatePath("/studio");
-  redirect(`/studio/${data.id}`);
+  return openMade(`/studio/${data.id}`);
 }
 
 /** The Team Lead's columns: type, category, owner, SOW line, shoot and due date. */
@@ -253,6 +256,112 @@ export async function handOver(
     return { error: studioErrorMessage(error, "handoff"), values: form.values };
   revalidatePath("/handoffs");
   revalidatePath(`/studio/${id}`);
+  return { saved: true };
+}
+
+/** Studio accepts a request to replace an ad. Who does it is chosen on the handoff's own page. */
+export async function acceptReplacement(
+  previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  await requireMe();
+  const form = read(acceptReplacementSchema, formData);
+  if ("state" in form) return { error: "Load the page again." };
+  const move = new FormData();
+  move.set("id", form.data.id);
+  move.set("to", "accepted");
+  const answer = await moveHandoff(previous, move);
+  revalidatePath("/studio");
+  return answer;
+}
+
+const CLOSED =
+  "This request is not open to you any more. Load the page again to see where it stands.";
+
+/**
+ * The new ad is ready (docs/02 F9, F13): the finished item goes to whoever
+ * asked, as a handoff that carries it, and then the request is done. In this
+ * order, so a request is never closed without its item; a second press goes on
+ * where the first one stopped, because an item is handed to a team only once.
+ */
+export async function deliverReplacement(
+  _previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  const me = await requireMe();
+  const form = read(deliverReplacementSchema, formData);
+  if ("state" in form) return form.state;
+  const { values } = form;
+  const { id, studio_item_id, due_on, notes_complete } = form.data;
+  const supabase = await createClient();
+  const [asked, item] = await Promise.all([
+    supabase
+      .from("handoffs")
+      .select(
+        "id, status, brand_id, task_id, from_department_id, to_department_id, requested_by, accepted_by, accepted_at, ad_creative_id",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("studio_items")
+      .select("brand_id")
+      .eq("id", studio_item_id)
+      .maybeSingle(),
+  ]);
+  if (asked.error || item.error)
+    return {
+      error: "The request could not be loaded. Try again in a moment.",
+      values,
+    };
+  const request = asked.data;
+  if (!request?.ad_creative_id || request.status !== "accepted")
+    return { error: CLOSED, values };
+  if (!item.data || item.data.brand_id !== request.brand_id)
+    return {
+      fields: { studio_item_id: "Choose an item of the same brand." },
+      values,
+    };
+  // Asked before anything is written: the item must not go out when the request cannot be closed.
+  const may = await supabase.rpc("can_write_handoff", {
+    p_id: request.id,
+    p_from: request.from_department_id,
+    p_to: request.to_department_id,
+    p_brand_id: request.brand_id as string,
+    p_task_id: request.task_id as string,
+    p_requested_by: request.requested_by as string,
+    p_status: "done",
+    p_accepted_by: request.accepted_by as string,
+    p_accepted_at: request.accepted_at as string,
+  });
+  if (may.error || may.data !== true) return { error: CLOSED, values };
+
+  const { error: refused } = await supabase.from("handoffs").insert({
+    from_department_id: request.to_department_id,
+    to_department_id: request.from_department_id,
+    brand_id: request.brand_id,
+    due_on,
+    requested_by: me.person.id,
+    status: "requested",
+    studio_item_id,
+  } as TablesInsert<"handoffs">);
+  if (refused && !/already handed to that team/.test(refused.message ?? ""))
+    return { error: studioErrorMessage(refused, "handoff"), values };
+
+  const { data: done, error } = await supabase
+    .from("handoffs")
+    .update({ status: "done", notes_complete })
+    .eq("id", id)
+    .eq("status", "accepted")
+    .select("id");
+  revalidatePath("/handoffs");
+  revalidatePath("/studio");
+  revalidatePath(`/studio/${studio_item_id}`);
+  if (error || !done?.length)
+    return {
+      error:
+        "The item is handed over, but the request could not be closed. Press again: the item is not sent twice.",
+      values,
+    };
   return { saved: true };
 }
 

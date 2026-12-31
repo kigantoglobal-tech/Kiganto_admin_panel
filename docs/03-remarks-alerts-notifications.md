@@ -223,11 +223,13 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
 A page remark is about the page as a whole ("Content calendar this week"), not one item on it. The "Remarks on this page" button in the page bar opens the page's own conversation.
 
 - **Who gets it.** It goes to the page's owner unless the writer picks someone else (`settings.page_owners`):
-  - the department lead, for a department page (Ads, Content calendar, SEO, Creators, Studio, AI and Tech);
+  - the department lead, for a department page (Content calendar, Ads, SEO, Creators, Kiganto Studio, Kiganto AI, Kiganto Tech);
   - the Head of Sales, for the sales pipeline;
   - HR, for People and Performance;
   - Talent, for Hiring;
-  - the Operations Head, for the work pages.
+  - the Operations Head, for the work pages;
+  - the Business Head, for Brands and for Departments;
+  - the Founder, for Reviews and decisions, and for the Overview of the Founder and the Business Head.
 
   The page bar says this to people who can start remarks: "Remarks here go to Vikram J. unless you pick someone else".
 - **What they see.**
@@ -236,6 +238,8 @@ A page remark is about the page as a whole ("Content calendar this week"), not o
   - On the page itself, the "Remarks on this page" button shows the count.
   - They reply in the chat, and everyone who can open the page sees the conversation.
 - **Shown before sending.** The new-remark composer spells this out for the chosen person and shows a live preview of the notification line they will get. For an escalation it also names their manager.
+- **Reviews and decisions** (`decisions`), **Departments** (`depts`) and **Projects** (`projects`) are read by whoever opens those pages (04 §2 and §3). What was written on the decisions page before 28 December 2026 has the key `reviews`: only the Founder and the Business Head read it, now on their Overview, and so are the remarks on a branch card and on a decision without a brand.
+- **The Overview of everybody else has no page remarks.** It is another page for each role, with the person's own work on it, but a page has one conversation: what one person writes there would be read by the whole company. A remark about something on it starts from that task, brand or KPI.
 - **For one item, use the item.** A remark about one KPI, brand, task or row starts from that item's badge, so the person lands right on it.
 
 ### Deep links
@@ -303,15 +307,36 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 
 | Part | Rule |
 |---|---|
-| Conversation list (left, 340 px) | One row per record with remarks the person can see (RLS), unread first, then newest. A row shows the record icon, the name, the time of the last message, "Name: last message", the unread count, a status chip and where the record lives. The open row has the accent tint and a bar on its left edge |
-| Chats, Updates and Alerts | **Alerts** holds what §5 says. **Chats** holds the remark conversations. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
+| Conversation list (left, 340 px) | One row per record with remarks the person can see (RLS), and one per chat between people (below), unread first, then newest. A row shows the record icon, the name, the time of the last message, "Name: last message", the unread count, a status chip and where the record lives. The open row has the accent tint and a bar on its left edge |
+| Chats, Updates and Alerts | **Alerts** holds what §5 says. **Chats** holds the remark conversations and the chats between people. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
 | Search | Matches record names, people and message text as the person types |
-| Filters | All, Unread, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
+| Filters | All, Unread, People, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
 | Chat (middle) | The same `RemarkWindow` as the centred window, as a pane. It shows every message from everyone, the person's own on the right, the composer pinned at the bottom, and **Go to** in the header. Opening a conversation marks it read and puts the cursor in the composer. A reply sent here updates the list preview at once |
 | Details (right, 290 px) | Shown on screens 1200 px and wider; ⓘ hides or shows it, and the choice is kept. It shows the record and **Go to**, then each remark on it: status, type, who to whom, reply-by and its first line. Clicking a remark makes it the one the composer replies to. Then the people in the conversation, and a line saying everyone who can open the record can read and reply |
-| Nothing open | "Pick a conversation", with a button that shows the ones waiting for the person |
+| Nothing open | "Pick a conversation", with a button "Show the 2 waiting for you" when something waits |
 | Phone | The list fills the screen; opening a conversation shows the chat full screen with a back arrow |
 | Dock | Docked mini windows are hidden on the Inbox, because every chat is in the list |
+
+### Chats between people
+
+Anybody can also write to a colleague directly, or to a group with a name (user decision, 31 Dec 2026, Q-51). This is not a remark: it is on no record, nobody owes an answer in it, and no rule, KPI, alert or digest looks at it. It has its own tables (`chats`, `chat_members`, `chat_messages`; migration `20261231020000_58_chats.sql`) and its own components (`web/src/components/chats`); the bubbles, the field and the forms are the remarks'.
+
+| Part | Rule |
+|---|---|
+| Who reads a chat | Only the people who are in it now: not the Founder, not HR, not the Portal Admin. It is in no audit log, page search, export or digest. The chat says so: "Only the people in this chat can read it" |
+| New chat | The button beside the title of the Inbox, and **Message** in the people directory. One person picked is a chat of two, more are a group, which needs a name (1 to 80 characters). Everybody who may sign in can be picked; who has left cannot |
+| Chat of two | One for each pair, whoever starts it. Nobody is added to it: **Make a group** starts a new, empty group. In the other person's list it appears with the first message. When one of the two has left the company the other still reads it, and nobody can write in it |
+| Group | 2 to 100 people. Whoever makes it is its owner: renames it, adds and removes people, makes somebody else the owner. A rename form that was opened before another rename does not write over it: it shows both names. A name needs something to see in it; marks that hide or turn the text around are taken out. Everybody can leave. When the owner leaves the group or the company, whoever has been in it longest follows. Each of these leaves a line in the chat |
+| Coming and going | Somebody who is added reads everything that was written before; the window that adds them says so. Who left or was removed reads nothing of it any more, their own messages and the files neither. Who leaves the company loses all chats at once |
+| Messages | As in a remark: Enter sends, up to 4,000 characters, up to 3 files, drafts, Retry, **Edit** (everyone sees Edited and the first wording) and **Remove** ("Message removed", its files no longer open). No time limit, no reactions. **Reply** quotes one message. `@` offers the people in the group |
+| What was removed | Stays in the database (`removed_content`, G-02), where nobody who is signed in and no edge function reads it |
+| In the list | The 300 chats with the newest messages, among the remarks, unread first, then newest; a chat with a message that did not arrive says "Not sent"; the filter **People** shows only them. "Waiting for me", "I raised" and "Overdue" are for remarks |
+| Mute | A muted chat is not counted, does not come first and tells only of a mention |
+| Notices | `chat_message` and `chat_mention`: who wrote and, for a group, its name, never what. In the panel and by push; never by email or WhatsApp, whatever is set, and never in the digest. A run of messages is one push until the chat was read. Each message tells a person once, also when a correction names them later. A cover gets none of them |
+| Read | When the chat is open in a tab somebody looks at, up to its newest message. Nobody sees who has read or muted what |
+| Live | The hint `chats` on `person:<id>` says "read again" and no more; no row of a chat goes over Realtime |
+| Limits | 40 messages a minute and 30 new chats in 10 minutes for each person. Pushes about chats are counted apart from all others (§6, Send caps): 30 an hour from one person to one other, 60 an hour to one person, 600 an hour and 3,000 in 24 hours from one person |
+| Link | `/inbox?chat=<id>&msg=<id>`. A chat of others and one that does not exist get the same words |
 
 **Keys:**
 - `J`/`K` move between conversations, and `Enter` opens one.
@@ -327,7 +352,7 @@ A toast appears for `high` and `critical` notifications that arrive while the pa
 
 ### Counts in the menu
 
-The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Ads 2, Sales 1):
+The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Performance ads 2, Sales pipeline 1):
 - remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
 - alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
 
@@ -380,13 +405,14 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 
 | Place | What |
 |---|---|
+| Top of a list page | The open alerts of the page and of the records under it, in the page bar (09 §2) |
 | Top of a record page | Alert strip with the open alerts of that record: brand, ad account, task, project, deal, Studio item, post, client report, meeting |
 | Record rows and cards | Red or amber left border plus a ⚠ badge. Click it to open the alert window in the middle of the screen |
-| Home | "Needs attention" list, mine first |
+| Overview | "Needs attention" list, mine first |
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (47 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -395,6 +421,12 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   - every 15 minutes: work, remarks, client issues and staleness;
   - hourly: ads and access requests;
   - daily: sales, billing, SEO and studio.
+- **Alerts at once (Q-49).** The three schedules raise what comes from time passing. What somebody writes, in the panel, from a sheet or from a file, starts its rules within 5 seconds:
+  - a trigger on every table a rule reads notes the name of the table, once in a transaction (`private.live_mark`); it never stops or delays the write;
+  - `private.live_tick()` runs every 5 seconds and runs the rules that read those tables, each through `alerts.run`: one open episode per `dedupe_key`, closing and the ladder are the same;
+  - which rule reads which table is one list, `alerts.rule_tables()`. **A new rule needs its lines there**: `alerts/15_live.test.sql` reads the text of the rules and names what is missing;
+  - a rule that takes over half a second rests 20 times as long as it took. After a file of more than 50 rows the rules wait 30 seconds for the next file, 10 minutes at most.
+- **A client's problem** raises `client_issue_raised` when it is written down: to whoever answers, the Business Head and the Founder, as serious as the issue and at least medium. When the answer is late, `client_issue_sla` takes its place without another message. Whoever wrote it down, and an owner who was told by the assignment, get no second message.
 - **What `run` does:**
   1. opens new episodes;
   2. touches the ones still present;
@@ -424,14 +456,14 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 4. inserts one `notifications` row per recipient, with `link_path`, `link_query` and the reason;
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.
 
-The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
+The **dispatch** edge function runs every minute (pg_cron calling `pg_net`), and at once for a new message of priority high or critical and for a new alert, at most every 10 seconds. It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
 
 ### Tasks and decisions
 
 | Kind | Who is told | When |
 |---|---|---|
 | `task_assigned` | the new assignee | a task is filed for them, handed to them, or leaves draft |
-| `task_submitted` | the reviewer, else the department's lead, else whoever gave the task, else upwards as `task_review_waiting` goes, then the head of the unit and the Business Head. Only somebody with a login; from whoever gave the task on, only somebody who can approve it; never the person who handed it in | work is handed in; or somebody else has to review it while it waits (another reviewer, none any more, another department) |
+| `task_submitted` | the reviewer, else the department's lead, else whoever gave the task, else upwards as `task_review_waiting` goes, then the head of the unit and the Business Head. Only somebody with a login; from whoever gave the task on, only somebody who can approve it; never the person who handed it in | work is handed in; or somebody else has to review it while it waits (another reviewer, none any more, another department, or the checker may not decide any more after somebody changed role, department or left) |
 | `task_returned` | the assignee, with the note | changes are asked for |
 | `task_approved` | the assignee | the work is approved |
 | `task_due_soon` | the assignee | 24 hours before the due time, once; again when the due time moves or the task changes hands. Not when the task was given, or left draft, less than 24 hours before: that message named the due time |
@@ -497,9 +529,12 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
   - Items with no actor (system kinds, the alert engine) have the same ceiling for themselves: what people write never uses it up, and items of priority high count only one another. System critical items are never rate-limited.
   - Escalations of one alert rule (and severity) send as one message per recipient, channel and hour: the newest, which says how many more there are ("3 more alerts of Task blocked too long"). The others wait their turn (state unchanged, at most an hour) and are never dropped while their alert is open and they are unread: when the newer one is read, done, over or failed, the older one goes out itself. One that a message counted is marked `told_together`; one whose alert is over by then is `cleared`. In the inbox each alert keeps its own line. An alert of severity critical is never grouped or held for this.
   - Escalations that still wait at the digest, or were only counted, are in the digest under "held back".
+  - Chats between people have caps of their own (§4) and use up none of these, because one message in a group is a push to everybody in it.
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
 - **Failed for good, in the digest.** A message that failed on push, email or WhatsApp and went out on none of them is in the person's next digest too, under "held back", once, by the same rules (10 a digest, the newest first; a digest that failed lists them again); after an outage at most 50 are counted at a time and the rest follow. Not listed: one that a channel can still send, one that was read or done or is still snoozed, one the person has muted, an escalation whose alert is over, and anything older than 31 days, which stays in the inbox only.
+- **The plan's daily limit for email.** What the email service allows in 24 hours is counted. Ordinary messages and digests stop at 80% of it, client reports at 90%, critical messages at 100%. The others wait, at most 48 hours, and go out when there is room; one that never got room is in the next digest. The Portal Admin gets an alert (docs/08, Email).
+- **An email that came back** counts as failed, also when it was called sent before. The Portal Admin is told whose address it is; for a client's report the Account Manager is told.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---

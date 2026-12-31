@@ -17,9 +17,7 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     <button type="button" aria-label={`Remarks on ${label}`} />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: () => null,
-}));
+vi.mock("@/components/layout/PageBar", () => ({ PageBar: () => null }));
 const badges = vi.hoisted(() => ({ now: new Map() }));
 vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => badges.now,
@@ -27,6 +25,10 @@ vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
 const load = vi.hoisted(() => ({
   loadAccounts: vi.fn(),
   loadAccount: vi.fn(),
+  loadToday: vi.fn(),
+  loadLinks: vi.fn(),
+  loadAsked: vi.fn(),
+  loadReplacementDue: vi.fn(),
   loadDays: vi.fn(),
   loadCampaigns: vi.fn(),
   loadAds: vi.fn(),
@@ -34,7 +36,6 @@ const load = vi.hoisted(() => ({
   loadChanges: vi.fn(),
   loadChecks: vi.fn(),
   loadOwners: vi.fn(),
-  loadStudioId: vi.fn(),
   loadBrands: vi.fn(),
   loadBrandRights: vi.fn(),
 }));
@@ -45,6 +46,8 @@ vi.mock("./_lib/data", () => ({
   LOG_LIMIT: 50,
   CHECK_LIMIT: 13,
 }));
+const daily = vi.hoisted(() => ({ loadDailySetup: vi.fn() }));
+vi.mock("@/app/(app)/reports/_lib/data", () => daily);
 const { act, sent, answer } = vi.hoisted(() => {
   const sent: Record<string, string>[] = [];
   const answer: { now: object } = { now: {} };
@@ -67,6 +70,7 @@ vi.mock("./actions", () => ({
   addChange: act,
   saveChange: act,
   addCheck: act,
+  askStudio: act,
 }));
 vi.mock("@/app/(app)/brands/actions", () => ({}));
 vi.mock("@/app/(app)/handoffs/actions", () => ({
@@ -96,7 +100,11 @@ import NewHandoffPage from "@/app/(app)/handoffs/new/page";
 import { DetailsForm, LimitsForm } from "./_components/forms";
 import { DETAILS, LIMITS, versionOf } from "./_lib/model";
 import NewAdAccountPage from "./new/page";
+import GoogleAdsPage from "./google/page";
+import MetaAdsPage from "./meta/page";
 import AdsPage from "./page";
+import { ofText } from "./_components/board";
+import { type DayNumbers, nowOf } from "./_lib/today";
 
 // Fictional (G-13).
 const ID = "54000000-0000-4000-8000-000000000001";
@@ -172,6 +180,17 @@ const row = (over: Partial<Row> = {}): Row => ({
   total: total(),
   ...over,
 });
+const TODAY: DayNumbers = {
+  ad_account_id: ID,
+  date: "2026-12-26",
+  spend: 850000,
+  impressions: 50000,
+  clicks: 1000,
+  results: 10,
+  leads: 0,
+  purchases: 10,
+  revenue: 1700000,
+};
 const LONG = `Sale${"w".repeat(90)}`;
 const CHANGE = {
   id: "c1",
@@ -212,9 +231,29 @@ beforeEach(() => {
     writes: true,
     limits: true,
   });
+  // Read today, 8,500 for 17,000 in 10 sales; the last 7 days as in total().
+  load.loadToday.mockImplementation(async (rows: Row[]) =>
+    rows
+      .filter((r) => !r.account.archived_at)
+      .map((r) => nowOf(r, TODAY, total())),
+  );
+  load.loadLinks.mockResolvedValue([
+    { id: "l1", kind: "website", label: null, url: "https://demo.test" },
+  ]);
+  load.loadAsked.mockResolvedValue(new Map());
+  load.loadReplacementDue.mockResolvedValue(null);
+  daily.loadDailySetup.mockResolvedValue({
+    time: "10:30",
+    recipients: [
+      { contact_id: "c1", name: "A", channel: "email" },
+      { contact_id: "c1", name: "A", channel: "whatsapp" },
+      { contact_id: "c2", name: "B", channel: "email" },
+    ],
+    hasNumbers: true,
+  });
   load.loadDays.mockResolvedValue([
-    { date: "2026-12-25", spend: 100000 },
-    { date: "2026-12-23", spend: 50000 },
+    { ad_account_id: ID, date: "2026-12-25", spend: 100000 },
+    { ad_account_id: ID, date: "2026-12-23", spend: 50000 },
   ]);
   load.loadCampaigns.mockResolvedValue({
     rows: [
@@ -273,7 +312,6 @@ beforeEach(() => {
       by: "Vik F.",
     },
   ]);
-  load.loadStudioId.mockResolvedValue(STUDIO);
   load.loadStudioItems.mockResolvedValue([
     { id: ITEM, label: "Soup reel edit, due Mon 14 Dec" },
   ]);
@@ -293,10 +331,10 @@ describe("/agency/ads", () => {
       "79% of its pace to Fri 25 Dec: too slow",
     );
     const table = within(screen.getByRole("region", { name: "Ad accounts" }));
-    expect(table.getByText("1.40")).toHaveClass("text-status-critical"); // under the floor of 2.00
+    expect(table.getByText("1.40×")).toHaveClass("text-status-critical"); // under the floor of 2.00
     expect(table.getByText("₹714.29")).toHaveClass("text-status-critical"); // over the target of ₹500
     // Said in words too, not by the colour alone.
-    expect(table.getByText("under the floor of 2.00")).toBeInTheDocument();
+    expect(table.getByText("under the floor of 2.00×")).toBeInTheDocument();
     expect(table.getByText("over the target of ₹500")).toBeInTheDocument();
     expect(table.getByText("1.00%")).toBeInTheDocument();
     expect(text("[data-last-sync=meta]")).toBe(
@@ -424,6 +462,179 @@ describe("/agency/ads", () => {
   });
 });
 
+describe("today, on top of /agency/ads", () => {
+  const google = (over: Partial<Account> = {}) =>
+    account({
+      id: "g1",
+      platform: "google",
+      external_id: "1234567890",
+      name: "Demo Foods Search",
+      ...over,
+    });
+  const figure = (label: string) =>
+    within(screen.getByRole("group", { name: "Ads today" })).getByText(label)
+      .parentElement?.textContent;
+
+  it("adds up the money of both platforms, and only that", async () => {
+    load.loadAccounts.mockResolvedValue([row(), row({ account: google() })]);
+    await list();
+    expect(figure("Spend today")).toContain("₹17,000");
+    expect(figure("of daily caps (₹20,000)")).toContain("85%");
+    expect(figure("Results, Meta")).toContain("10");
+    expect(figure("Results, Google Ads")).toContain("10");
+    expect(figure("ROAS, Meta")).toContain("2.00×");
+    expect(screen.queryByText("20", { exact: true })).toBeNull();
+    const line = text(`[data-brand-today="${BRAND}"]`);
+    expect(line).toContain("Demo Foods");
+    expect(line).toContain("Near cap");
+    expect(line).toContain("Meta 10");
+    expect(line).toContain("Google 10");
+  });
+
+  it("an account nobody read is counted out and said, never a 0", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({ state: state({ cap_state: null }) }),
+      row({ account: google(), state: state({ fresh: false }) }),
+    ]);
+    await list();
+    expect(figure("Spend today")).toContain("₹8,500");
+    expect(figure("Spend today")).toContain("1 of 2 accounts not read today");
+    expect(figure("Results, Google Ads")).toContain("Not read today");
+    // Low over 7 days (1.40 under 2.00) comes before "not read".
+    expect(text(`[data-brand-today="${BRAND}"]`)).toContain("Low ROAS");
+    expect(
+      document.querySelector('[data-bar="2026-12-26"][data-value="0"]'),
+    ).toBeNull();
+  });
+
+  it("the spend of a brand near its cap says that one of its accounts was not read", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({ state: state({ cap_state: "near" }) }),
+      row({ account: account({ id: "a2" }), state: state({ fresh: false }) }),
+    ]);
+    await list();
+    const line = text(`[data-brand-today="${BRAND}"]`);
+    expect(line).toContain("Near cap");
+    expect(line).toContain("1 of 2 accounts not read today");
+    expect(line).toContain("1 of 2 not read");
+    expect(text("[data-platform-tile=meta]")).toContain(
+      "1 of 2 accounts not read today",
+    );
+    expect(figure("Spend today")).toContain("Demo Foods (Meta)");
+  });
+
+  it("numbers that could not be loaded are not None yet, and sales and leads share no cost", async () => {
+    load.loadAccounts.mockResolvedValue([row()]);
+    load.loadToday.mockImplementation(async (rows: Row[]) =>
+      rows.map((r) => nowOf(r, "failed", null)),
+    );
+    await list();
+    expect(figure("Spend today")).toContain("₹8,500");
+    expect(figure("Results, Meta")).toContain("Could not be loaded");
+    expect(figure("ROAS, Meta")).toContain("Could not be loaded");
+    expect(document.body).not.toHaveTextContent("None yet");
+    cleanup();
+    load.loadToday.mockImplementation(async (rows: Row[]) =>
+      rows.map((r) => nowOf(r, TODAY, total())),
+    );
+    load.loadAccounts.mockResolvedValue([
+      row(),
+      row({ account: account({ id: "a2", objective: "leads" }) }),
+    ]);
+    render(await MetaAdsPage(query({})));
+    expect(
+      screen.getByRole("group", { name: "Meta Ads today" }),
+    ).toHaveTextContent(/Objectives differ\s*Cost per result/);
+  });
+
+  it("a brand's name opens it below the table, with its links and its accounts", async () => {
+    const OTHER = "54000000-0000-4000-8000-0000000000b2";
+    load.loadAccounts.mockResolvedValue([
+      row(),
+      row({
+        account: google({
+          brand_id: OTHER,
+          brand: { slug: "test-threads", name: "Test Threads" },
+        }),
+      }),
+    ]);
+    await list();
+    const opened = () => document.querySelector("#ads-brand h2")?.textContent;
+    expect(opened()).toBe("Demo Foods");
+    const link = document.querySelector(`[data-brand-today="${OTHER}"] th a`);
+    expect(link).toHaveAttribute("href", `/agency/ads?open=${OTHER}#ads-brand`);
+    cleanup();
+    await list({ open: OTHER, period: "month" });
+    expect(opened()).toBe("Test Threads");
+    expect(load.loadDays).toHaveBeenLastCalledWith(
+      ["g1"],
+      expect.any(String),
+      expect.any(String),
+    );
+    expect(
+      screen.getByRole("list", { name: "Links of Test Threads" }),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelector(`[data-brand-today="${BRAND}"] th a`),
+    ).toHaveAttribute(
+      "href",
+      `/agency/ads?period=month&open=${BRAND}#ads-brand`,
+    );
+  });
+
+  it("the page of one platform: only its accounts, what to do about each, search and tabs", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row(),
+      row({
+        account: account({
+          id: "a2",
+          external_id: "987654321",
+          name: "Second",
+          objective: "leads",
+          connection_status: "payment_issue",
+        }),
+      }),
+      row({ account: google() }),
+      row({ account: account({ id: "a4", archived_at: "2026-12-01" }) }),
+    ]);
+    const shown = async (q: Record<string, string> = {}) => {
+      cleanup();
+      render(await MetaAdsPage(query(q)));
+      return [...document.querySelectorAll("[data-account-today]")]
+        .map((e) => e.getAttribute("data-account-today"))
+        .join(" ");
+    };
+    expect(await shown()).toBe(`${ID} a2`);
+    const broken = within(
+      document.querySelector<HTMLElement>('[data-account-today="a2"]')!,
+    );
+    expect(
+      broken.getByRole("link", { name: "Raise a client issue for Demo Foods" }),
+    ).toHaveAttribute("href", "/brands/demo-foods#issues");
+    expect(broken.getAllByText("Not read today").length).toBeGreaterThan(0);
+    expect(
+      broken.getByRole("link", { name: /^Open Ads Manager/ }),
+    ).toHaveAttribute("href", expect.stringContaining("act=987654321"));
+    expect(text("[data-count=ads-to-fix]")).toContain("1");
+    expect(
+      screen.queryByRole("button", { name: /reconnect|pause/i }),
+    ).toBeNull();
+    expect(await shown({ show: "fix" })).toBe("a2");
+    expect(await shown({ show: "sales" })).toBe(ID);
+    expect(await shown({ q: "act_98765" })).toBe("a2");
+    expect(await shown({ q: "demo" })).toBe(`${ID} a2`);
+    expect(await shown({ q: "nobody" })).toBe("");
+    cleanup();
+    render(await GoogleAdsPage(query({ q: "123-456" })));
+    expect(document.querySelectorAll("[data-account-today]")).toHaveLength(1);
+    cleanup();
+    me("finance");
+    load.loadAccounts.mockClear();
+    render(await MetaAdsPage(query()));
+    expect(load.loadAccounts).not.toHaveBeenCalled();
+  });
+});
+
 describe("/agency/ads/[id]", () => {
   it("links each Meta campaign to itself in Ads Manager; Google has no such link", async () => {
     await one();
@@ -483,9 +694,9 @@ describe("/agency/ads/[id]", () => {
         e.getAttribute("aria-label"),
       ),
     ).toEqual([
+      "Studio item: Soup reel",
       "Launch plan: <img src=x onerror=alert(1)>",
       `Launch plan: ${LONG}`,
-      "Studio item: Soup reel",
       "Change this entry: change of Tue 22 Dec",
     ]);
   });
@@ -566,16 +777,112 @@ describe("/agency/ads/[id]", () => {
     expect(screen.getByText(/Choose 123-456-7890 there/)).toBeInTheDocument();
   });
 
-  it("a tired ad leads to a handoff to Studio for this brand", async () => {
+  it("a tired ad is asked for at Studio from its row, with the day it is needed by", async () => {
     await one();
-    const link = screen.getByRole("link", {
-      name: "Ask Studio for a replacement",
+    const form = screen.getByRole("form", {
+      name: "Ask Studio to replace Soup reel",
+      hidden: true,
     });
-    expect(link).toHaveAttribute(
-      "href",
-      `/handoffs/new?brand=${BRAND}&to=${STUDIO}`,
-    );
+    fireEvent.change(within(form).getByLabelText("Needed by"), {
+      target: { value: "2999-01-08" },
+    });
+    answer.now = { saved: true };
+    await flush(async () => {
+      fireEvent.submit(form);
+    });
+    expect(sent[0]).toMatchObject({
+      ad_creative_id: "d1",
+      brand_id: BRAND,
+      due_on: "2999-01-08",
+    });
+    expect(
+      screen.getByText(/^Studio is asked to replace Soup reel/),
+    ).toBeInTheDocument();
+  });
+
+  it("fills in the day of the settings, and nothing when it is not known", async () => {
+    const day = () =>
+      within(
+        screen.getByRole("form", {
+          name: "Ask Studio to replace Soup reel",
+          hidden: true,
+        }),
+      ).getByLabelText("Needed by");
+    load.loadReplacementDue.mockResolvedValue("2999-01-06");
+    await one();
+    expect(day()).toHaveValue("2999-01-06");
+    expect(day()).toHaveAccessibleDescription(/You can choose another day/);
+    // Another day stays the person's to say, also after a no.
+    fireEvent.change(day(), { target: { value: "2999-01-03" } });
+    answer.now = {
+      error: "Not saved.",
+      values: { due_on: "2999-01-03" },
+    };
+    await flush(async () => {
+      fireEvent.submit(day().closest("form")!);
+    });
+    expect(sent[0]).toMatchObject({ due_on: "2999-01-03" });
+    expect(day()).toHaveValue("2999-01-03");
     cleanup();
+    load.loadReplacementDue.mockResolvedValue(null);
+    await one();
+    expect(day()).toHaveValue("");
+  });
+
+  it("says when Studio was asked, and asks again only after a no or when it is done", async () => {
+    const asks = () =>
+      screen.queryByRole("form", { name: /^Ask Studio/, hidden: true });
+    for (const [status, words, again, decline_reason] of [
+      ["requested", "Asked Tue 22 Dec", false],
+      ["accepted", "Asked Tue 22 Dec, accepted", false],
+      ["declined", "Studio declined the request of Tue 22 Dec", true],
+      ["done", "Studio finished the request of Tue 22 Dec", true],
+      [
+        "declined",
+        "The request of Tue 22 Dec was closed: no longer needed",
+        true,
+        "No longer needed: the ad was stopped",
+      ],
+    ] as const) {
+      load.loadAsked.mockResolvedValue(
+        new Map([
+          [
+            "d1",
+            {
+              id: "h1",
+              ad_creative_id: "d1",
+              status,
+              decline_reason,
+              created_at: "2026-12-22T05:00:00Z",
+            },
+          ],
+        ]),
+      );
+      await one();
+      expect(screen.getByRole("link", { name: words })).toHaveAttribute(
+        "href",
+        "/handoffs/h1",
+      );
+      expect(asks() !== null, status).toBe(again);
+      cleanup();
+    }
+    // The Head of Sales reads ads and files no handoff; an ad that is not tired needs none.
+    load.loadAsked.mockResolvedValue(new Map());
+    me("sales_head");
+    await one();
+    expect(asks()).toBeNull();
+    cleanup();
+    me("team_lead");
+    const ad = (await load.loadAds()).rows[0];
+    load.loadAds.mockResolvedValue({
+      rows: [{ ...ad, fatigued: false }],
+      cut: false,
+    });
+    await one();
+    expect(asks()).toBeNull();
+  });
+
+  it("a link to a new handoff still chooses the department and the brand", async () => {
     render(await NewHandoffPage(query({ brand: BRAND, to: STUDIO })));
     const value = (label: string) =>
       (screen.getByLabelText(label) as HTMLSelectElement).value;
@@ -585,6 +892,60 @@ describe("/agency/ads/[id]", () => {
     render(await NewHandoffPage(query({ brand: "elsewhere", to: "<b>" })));
     expect(value("Receiving department")).toBe("");
     expect(value("Brand (optional)")).toBe("");
+  });
+
+  it("the last 14 days: today still running, a day without ads 0, a day nobody read a gap", async () => {
+    await one();
+    const value = (day: string) =>
+      document.querySelector(`[data-bar="${day}"]`)?.getAttribute("data-value");
+    expect(document.querySelectorAll("[data-bar]")).toHaveLength(14);
+    expect(value("2026-12-26")).toBe("850000");
+    expect(value("2026-12-25")).toBe("100000");
+    expect(value("2026-12-24")).toBe("0");
+    expect(document.querySelector("[data-limit]")).not.toBeNull();
+    cleanup();
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      account: account({ history_read_at: null }),
+      state: state({ last_day: "2026-12-24", spend_today: null }),
+    });
+    await one();
+    expect(value("2026-12-26")).toBe("none");
+    expect(value("2026-12-25")).toBe("none");
+    expect(value("2026-12-24")).toBe("none");
+    expect(value("2026-12-23")).toBe("50000");
+  });
+
+  it("says that results by hour and by place are not there yet, and draws nothing", async () => {
+    await one();
+    for (const name of ["When it converts", "Where it converts"])
+      expect(
+        screen.getByRole("heading", { name }).parentElement,
+      ).toHaveTextContent(/The panel has no .* yet/);
+  });
+
+  it("the limits stand open for who sets them; a refused target shows itself", async () => {
+    answer.now = {
+      fields: { cpa_target: "Enter an amount" },
+      values: { cpa_target: "x" },
+    };
+    await one();
+    const form = within(
+      screen.getByRole("form", { name: "Change the cap, budget and targets" }),
+    );
+    expect(form.getByLabelText("Daily cap (₹)")).toHaveValue("10000");
+    const more = () =>
+      form.getByText("Objective, owner and cost targets").closest("details");
+    expect(more()).not.toHaveAttribute("open");
+    await flush(async () => {
+      fireEvent.click(form.getByRole("button", { name: /^Save cap/ }));
+    });
+    expect(more()).toHaveAttribute("open");
+    // Two contacts, one of them on two channels.
+    expect(text("[data-daily-report]")).toContain(
+      "Daily report at 10:30 to 2 contacts.",
+    );
   });
 
   it("shows names from the platform as text, and lets a long one break", async () => {
@@ -640,7 +1001,12 @@ describe("/agency/ads/[id]", () => {
       limits: false,
     });
     await one();
-    expect(document.querySelectorAll("form")).toHaveLength(0);
+    // But one: an Account Manager asks another department for work (docs/02 F9).
+    expect(
+      [...document.querySelectorAll("form")].map((f) =>
+        f.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Ask Studio to replace Soup reel"]);
     cleanup();
     me("employee");
     load.loadAccount.mockResolvedValue({ ...loaded, limits: false });
@@ -871,5 +1237,13 @@ describe("entering an account, and the brand's Ads tab", () => {
     expect(
       screen.getByRole("link", { name: "1 archived account" }),
     ).toHaveAttribute("href", `/agency/ads?brand=${BRAND}&show=archived`);
+  });
+});
+
+describe("spent of the cap, short", () => {
+  it("is in thousands and lakhs, and in full where short would look like the cap", () => {
+    expect(ofText(5280000, 6000000)).toBe("₹52.8K / ₹60K");
+    expect(ofText(5998000, 6000000)).toBe("₹59,980 / ₹60,000");
+    expect(ofText(6000000, 6000000)).toBe("₹60K / ₹60K");
   });
 });

@@ -39,7 +39,7 @@ This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDk
 | F25 | Bringing existing sheets in (imports) | Portal Admin, HR, Account Managers | 1 |
 | F26 | AI and Tech delivery | AI and Tech teams | 4 |
 | F27 | Adding a person: everything set up from email and role | HR, system | 1 |
-| F28 | Each person's Google Sheet for daily work (**parked**: panel only, see F28) | HR, every person, system | — |
+| F28 | Google Sheets, read live | Founder, Business Head, Portal Admin, the teams, system | 5 |
 
 Each flow below lists: the trigger, the steps, the records written, the alerts, and the KPIs it feeds.
 
@@ -92,6 +92,8 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 - A move goes from the stage the person saw: if someone else moved the deal meanwhile, nothing moves (`stage_changed`).
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
+- **How far the deals came** (`public.sales_funnel`): for each of the 12 steps from lead to active, how many deals reached it, how many are still there, parked or lost there, and the share lost of those decided. A deal counts up to the furthest step it ever reached. A deal whose history does not start at lead (loaded at a later step) is left out, and the answer says how many. Only the deals the reader may open.
+- **Pitches** (`service_pitches`): when a service is offered to a brand, whoever offered it logs it: team, one service of that team or its work in general, day, note. It waits until it is accepted or declined; the database writes who said so and when. One waits at a time per brand and team, and per brand and service. The brand is a client, not one of our own; the day is not after today and not before the brand came to us (its first contract, or the day it was added when that is earlier). Logged by mistake: cancelled, never deleted. On **Brands**, a press on **Pitch** in the matrix logs it for today and the team's work in general; **Log a pitch with a note** below the log takes one service, another day and a note. A pitch makes no deal and no contract by itself. Who reads and writes: 04 §3, note 24.
 - **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
 - **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
 
@@ -153,6 +155,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - A brand on notice has months until its last day: the latest `end_on` of its running contracts (user decision, 2026-12-26). When none runs any more it is the latest end of those that ended. An open-ended running contract, or no contract with a date, means no last day: the months go on until the brand is churned. The last day also caps what is due in its month.
   - `planned_qty` is the quantity of a full month, never pro-rated. A SOW that starts, ends or is replaced during the month is only expected to deliver for the working days it ran; an old and a new version each keep their own row that month. Days on which the brand was paused are not due.
   - A SOW signed during the month, or a brand that becomes active, opens its rows at once. A version that turns out not to be in force on any day of the month, because the next one was signed for an earlier day, loses its plan for that month. The job runs every night at 00:30, so a missed night is made good; running it again changes nothing.
+- `public.department_deliverables` gives the same lines and numbers for one team and month over all brands the reader may open. In a month in which a new version takes over, the old line is marked `replaced`: a sum of plans leaves it out, a sum of delivered work does not.
 - `delivered_qty` is counted automatically from linked work, never typed:
   - content items published;
   - studio items delivered;
@@ -174,13 +177,16 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - On the brand page, under **This month**, it gets a last day, and one that is still ahead can be taken off again. For 30 days (TODO(user question, 2026-12-27)) it can be taken back as if it had never been loaded, while nothing was delivered on it (`end_loaded_sow`). A new scope is written on a deal and approved there.
   - It ends with its contract, on the last day that somebody decided, and rests while the contract is paused. SOWs of a deal do not (F20).
 - **Alerts:** `deliverables_behind` (not in the month a scope was loaded from a file; from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
-- **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
+- **Brand page:** under Services and scope, "This month" shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
 
 - **What the page holds:**
-  - header: health, AM, services, contract and renewal date, thread badge;
-  - tabs: Overview, Work, Content, Ads, SEO, Influencers, Studio, Reports, Billing, Files and links, History.
+  - the open alerts, then the name with sector, client since, AM and health, the status and the thread badge;
+  - five tabs, as in the prototype: Overview, Services and scope, Competitors and channels, Budget plan, History. Under Services and scope stand Work, Content, Ads, SEO, Influencers, Studio and Billing, under History the Reports. A part of a team the brand buys nothing from stays, apart from the others ("Not in the contract"); a part a role may not open is not shown (docs/04);
+  - Overview: Quick access (the brand's links as buttons, one form for all usual platforms), health, services by unit with the monthly fee for who reads fees, the team, ads today, what was delivered this month, the last three invoices for who reads them, the open tasks; then client issues, contacts, account reviews and about the brand;
+  - Services and scope: what the client bought, line by line from the signed SOW. A service of the contract without a line reads "Not recorded";
+  - addresses from before still work: every `?tab=` of the old tabs, `?line=` (opens Services and scope) and `?tab=links` (opens the form of Quick access).
 - **Health:**
   - the AM sets it weekly, and amber or red needs a reason;
   - `brand_health_red` alerts the Business Head and Founder;
@@ -194,7 +200,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
   - the address (`slug`) is made from the name once and never changes, so old links still open a renamed brand;
   - contacts and links are archived, never deleted: they leave the lists, stay in History and can be brought back. The only day-to-day contact goes only with a successor, and the last contact only once that is confirmed.
-- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
+- **History tab:** the monthly reports and the newest remarks beside the timeline: every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
 
 ### F8. Tasks, reviews and recurring work
 
@@ -206,9 +212,12 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Review:** each decision writes `reviews`. Round 1 approved means first pass. `changes_requested` needs a note.
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
+  - the Head of Sales, to anybody (user decision, 31 Dec 2026, Q-50). The task stands in the department of whoever gets it, and the form chooses it with the person. Afterwards they change or cancel what they gave, and the tasks of Sales and Sales Operations; in another team the work and the decision on it are not theirs. They choose no due time that is over, and work that was handed in once keeps its person and its due time (04 §3, note 26);
   - employees can only create tasks for themselves or a handoff (F9).
 - **Changing a task** ("Edit the task" on its page): title, outcome, client, project, assignee, reviewer, due time, priority and effort, for the people who may assign it, until it is approved. The history shows the old and the new assignee, reviewer, due time and priority.
   - The assignee changes none of this, unless they are the Business Head or the Founder. A reviewer from outside the department changes only the words, the due time, the priority and the effort.
+  - The person is chosen from everybody one can see, by department, with a field that finds a name or a department.
+  - Given to somebody of another department by the Founder, the Business Head or the Head of Sales, the task moves to the department of that person, with a checker who may check them.
   - Once the work is handed in, the person and the due time stay until the review is decided.
   - Another client takes the task off its SOW line, another project off its milestone.
   - Nobody gives a task to somebody who left. If the assignee has left or cannot open the client, the page says so to whoever can change it.
@@ -216,7 +225,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Where a task came from** is the system's, but for two things a person says when they file it: it follows from a decision that was made (F22), or it is a **process improvement** (KPI OPS-06).
 - **Projects** of every department that delivers work are added and changed in the panel (`/projects`, New project).
   - **Who:** whoever may write the project (04 §3): the Founder, the Business Head, the Operations Head, the Digital Marketing Head and the Team Lead for their departments, the Account Manager for a brand of theirs. The form offers only those departments and brands (`new_project_departments`, `new_project_brands`).
-  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **AI and Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
+  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **Kiganto AI** and **Kiganto Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
   - **Their due days:** every milestone needs one. With a start and a target end the form spreads the days evenly between them, for the person to check; without these it asks for each day.
   - The project and its steps are saved together or not at all (`create_project`).
   - **Changing it:** name, owner, dates, health, scope, members and the step on the project's page. AI and Tech projects have F26's steps and their page under `/tech`; the others go from planning to active to done, with a hold or a cancellation on the way.
@@ -224,11 +233,25 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change. Until then whoever may change the project changes the name and the due day on its page; the audit log keeps the day before. For the KPIs a day that has passed still counts, so moving it makes no late milestone punctual.
 - **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
-  - **Days off:** a daily task is made only on the lead's working days. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
+  - **Who gets it** (`task_templates.gives_to`; user decision, 28 Dec 2026, Q-48: everybody gets their regular work as tasks):
+    - **the lead** of the department, who does it or hands it on (below);
+    - **one person**, of the department when one is named;
+    - **everybody with a role**, in the department or in the whole company; each gets a task of their own;
+    - **the Account Manager of each active client** (active or on notice, with a contract that is not over or paused): one task a client, with the client on it.
+  - **Who sets it up:** a Team Lead for the departments they lead, so only for the people of these; the Business Head and the Founder for everybody. Only these two give work to the whole company or to every Account Manager. It is asked again every night: who left the department gets nothing more from its list.
+  - **Who reads the list:** one with a department, everybody in it. One without: who gets it, who reads the tasks of somebody who gets it (their managers, the lead or head of their department, who checks them), the Business Head and the Founder (`private.reach_task_people`).
+  - **Who gets none:** whoever has left, has not started, is gone by the due day, or is on approved leave on it, or has no working days. The lead gets the department's work also while away, because it is the department's. A role nobody has makes nothing, and the page says so.
+  - **Who checks it** (`private.task_checker`): the nearest Team Lead or unit head above; else the Team Lead of the department, for somebody without one above; else the **Head of Sales** for the people of Sales and Sales Operations and **HR** for those of Talent, by their department; else the Business Head (user decision, 28 Dec 2026, Q-48). So the Business Head checks HR, Finance, the Account Managers, the unit heads and the Head of Sales. The Head of Sales and HR read these tasks and decide on them once they are handed in, on every task of these people and not only on recurring work; they change nothing else on them (04 §3, note 26). The Business Head is checked by the Founder; the Founder has nobody above and approves it themself. These two get none unless a list names them.
+  - **The checker stays right** (`private.renew_checkers`): when somebody changes role, department or manager, or leaves, every open task they have or check whose named checker may not decide any more gets the right one in the same step (at most 200 tasks, those that wait first, so that the change of a person never takes too long), and the rest every night. The history of the task has it, and the new checker is told of what waits. A checker who still may decide stays, also one named by hand. Meanwhile, and while a checker covers for the person who has the task, it stands on the list of whoever else may decide.
+  - **Checked in time:** closed in time means approved before the due time (EMP-01, a part of the score). In the list of others' tasks, each one that waits for its check says until when it counts, or that it is too late.
+  - **Somebody a list names leaves:** Handover lists the recurring work that names them (F24). If nobody changed it, whoever may (the Team Lead of the department, else the Business Head or the Founder who wrote it) is told once, on the first night it makes nothing for them.
+  - **Nothing twice:** one task for each day, place in the list and person or client. When the Account Manager of a client changes, the tasks made already stay with the former one.
+  - **The starter list** (`templates/starter/task_templates.csv`, with the source of every line in its README): the regular work of every role. The Business Head or the Founder downloads it on the page, changes it and loads it under Imports. Nothing loads it by itself.
+  - **Days off:** a daily task is made only on the working days of whoever gets it. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
   - **What every task gets** (all optional): the client, the instructions (the task's description) and a due time in India. Without a time a task is due at the end of the working day. The time must be within the office hours when it is saved; if these change later, a time outside them moves to their start or end.
   - **First day:** no task is made for a day before it. Days that are over are never made up for, so a first day in the past changes nothing.
-  - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
-  - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. A client who goes on and stops again is a new stop. It goes on by itself when the client does.
+  - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for whoever gets the tasks: the work goes on when its writer leaves. One client goes with the lead or one person, not with a role.
+  - **When the client cannot be used** (left, paused, no contract any more, or the lead or the person does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. A client who goes on and stops again is a new stop. It goes on by itself when the client does.
   - **Handing it on:** the lead gets the tasks and gives one to somebody else ("Hand the task to somebody else"), with a reviewer, until the work starts. The due time stays. If they accepted it themselves first, somebody else approves it.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
 - **Messages** ([03 §6](03-remarks-alerts-notifications.md)): the new assignee when a task is given to them; the reviewer (else the department's lead, else whoever gave the task or the next one up who can approve it) when work is handed in; the assignee when changes are asked for, when it is approved, and 24 hours before it is due. New recurring tasks and imported ones come without a message.
@@ -241,8 +264,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Steps:**
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
+     - **For Sales and Sales Operations the Head of Sales answers** (user decision, 31 Dec 2026, Q-50), with the task for somebody of these two departments. Whoever asked, and whoever covers the approvals of the one who asked, never answers. A Team Lead or a unit head who covers for the Head of Sales answers too, as for a Team Lead. The Business Head and the Founder answer every handoff.
   3. Done is recorded with notes, links and the next action.
-- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
+- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account: the list of handoffs, the handoff, the task made from it and the page of that task say it. It is closed on **Kiganto Studio** with **Replacement delivered**, which hands the new ad over, and not with "Mark done". When nobody needs it any more (the ad was stopped, the client left), either side closes it on the handoff's page with **No longer needed** and the reason (`end_ad_request`): the ad can then be asked for again. Said by the side that asked (who asked, their cover, the lead or a head of the asking department), the Business Head or the Founder, it counts neither for nor against accepting in time (`handoffs.not_needed`). Closed by Studio it is a decline, and also when the Operations Head, who runs both sides, closes one they did not ask for; if Studio had accepted it, it counts by the day it did. Studio does not ask itself. A tired ad is replaced within the working days of the setting `creative_replacement_working_days` (5; user decision, 28 Dec 2026).
+  - **On `/studio`** the open requests stand first, with **Accept** for the receiving side. **Replacement delivered** closes one only with a finished item of the same brand: the item goes to the team that asked, as a handoff that carries it (F13), and then the request is done.
+- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): for Sales and Sales Operations the Head of Sales, for the others the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
 ### F10. Daily updates and weekly summaries
@@ -282,6 +308,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
 - **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
 - **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
+- **This month, planned against published** (`/agency/content`): the plan is that of the SOW lines counted in posts (F6), with what was delivered on them; a brand without such lines has the monthly plan of its social accounts, against the posts of the month that went out. Without either it says "No plan recorded". "Still to plan" is the plan less what is out, scheduled or in work.
+- **Next step on a day card:** a step without a form (brief, production, send for review, to the client, mark as scheduled) is one button there; QC, approval, the client's answer and the link of the live post open the post.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
@@ -291,7 +319,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
   - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
   - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
-- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+- **Pages:** `/agency/ads`, `/agency/ads/meta` and `/agency/ads/google`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - **Today:** one line a brand, or an account on the page of a platform. An account counts only when it is connected and was read in the last 3 hours; the others are counted out in words. Spend is added over both platforms, results and ratios stand beside each other. "Near cap" and "Over cap" follow the limits of `ad_spend_cap`; "Low ROAS" is a sales account under its floor over the last 7 whole days, because the sales of today are counted late.
+  - **Spend, last 14 days**, of an account or of a brand's accounts together, with today so far and the cap. A day that was not read for every account is a gap.
+  - Results by hour and by place are not read yet; the page says so.
+  - An account that is not connected says what to do. The panel cannot reconnect one; a payment problem leads to the brand's client issues.
   - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
   - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
@@ -300,7 +332,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
-- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
+- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9): **Ask Studio to replace** in the row of the tired ad, with the day it is needed by. The agreed day is filled in: 5 working days after today (user decision, 28 Dec 2026; **Settings**, Time to replace a tired ad; `ad_replacement_due()`), and the person may choose another. The row then says when Studio was asked. Heads ask in the name of Performance ads, everybody else in that of their own department.
 - **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
@@ -320,9 +352,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
     - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
     - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
     - An issue has its fixed day exactly while its status is fixed.
+    - The next action of a website is its oldest open issue marked as priority. Search Console and Google Analytics open from the property entered on the website, else from the brand's saved links.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;
+  - the list is in order of views per follower, engagement, review score and number of campaigns; the page says the rule. A creator with a missing number is "Not rated" and comes after the others; one marked do not use comes last. "Top in sector" needs three rated creators and is shown only to who reads the whole database;
   - each campaign goes `shortlisted → submitted → accepted → contracted → content_due → content_received → approved → live → paid`;
   - disclosure and usage-rights expiry are tracked.
   - KPIs INF-01 to INF-06.
@@ -333,7 +367,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
   - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
-  - the board shows who updated an item last.
+  - the board shows who updated an item last;
+  - `/studio` opens on the month: output by service and packages by brand, from the SOW lines Studio delivers (`department_deliverables`). Different units are never added up. There is no "+1": finished items count by themselves, and a Team Lead corrects a wrong count on the brand's page.
   - KPIs STU-01 to STU-06.
 - **Alert:** `studio_item_late`.
 
@@ -345,7 +380,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
 - Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
 - Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time. The time it was raised is never later than when it was logged.
-- **Alerts:** `client_issue_sla`.
+- **Alerts:** `client_issue_raised` at once when it is written down or opened again (the one who answers, the Business Head, the Founder); `client_issue_sla` takes its place when the answer is late.
 - **KPIs:** AM-07, DMH-06, TL-07.
 
 ### F15. Client reporting
@@ -390,7 +425,7 @@ As built (P3-T09):
 ### F17. Access requests and delegation
 
 - **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful. Brand pages and project pages have it. The name is not shown: the panel says "this brand" or "this project".
-- **The Operations Head** oversees all four units by role, without a grant (user decision, 27 Dec 2026, Q-35). The Founder or the Business Head can open Management, Shared functions or one of their departments on top.
+- **The Operations Head** oversees all four units by role, without a grant (user decision, 27 Dec 2026, Q-35), and puts people of those units on brands (28 Dec 2026, docs/04 §3 note 4). The Founder or the Business Head can open Management, Shared functions or one of their departments on top.
 - **The request** goes to the department Team Lead (or their delegate), who approves with an end date (30 days unless another is chosen, at most 90). That writes `access_grants`.
 - **The Team Lead is away and nobody stands in** (Q-19, user decision, 2026-12-27): the Business Head or HR decides. Both are asked, the first decision counts, and what the others were asked is then done. When it was HR, the Team Lead and every Business Head read who decided what, and the Team Lead's own message stays open. An HR person whose own change made the place empty does not decide (docs/04 §7). "Away" is approved leave that covers today, "on leave" on the person's record, or no access any more; an Employee whose department has nobody who leads it is in the same place. Whoever is above the Team Lead does not decide in that time; the person's own direct manager still does. The person who asked reads "The Business Head or HR decides". Once a Team Lead or a stand-in is there, HR no longer sees what waits.
 - **A request that waits while this changes** (a leave begins, somebody comes back or leaves) is put to whoever decides now: `access.ask_waiting()`, every hour.
@@ -403,14 +438,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F19. KPIs, targets and performance reviews
 
-1. The KPI catalogue (`spec/kpis.json`, 117 KPIs) is seeded into `kpi_definitions`, all inactive.
+1. The KPI catalogue (`spec/kpis.json`) is seeded into `kpi_definitions`, all inactive: 127 KPIs on the scorecards and 2 that left them.
+   - **It is the prototype's** (user decision, 28 Dec 2026, Q-46): its names, its order (`sort`), its evidence source and its words for how often a KPI is looked at (`cadence_text`; `cadence` is the period it is counted in). What only the panel has stands after the prototype's own, each with a reason in `docs/06`.
+   - **CPL / CPR** (ADS-03) is one KPI with each platform and kind of result apart, never added. **Budget pacing** also shows the last whole day against the daily caps.
+   - **Off every scorecard** (`retired`): SOP-05, because Sales Operations writes no weekly summary, and ADS-04, now half of CPL / CPR. The definition and old numbers stay.
+   - **No number yet:** ADM-04, access review completion. Nothing in the panel records such a review.
+   - **An employee** (Q-47) has nine KPIs about their own work: tasks closed, in time and late, quality, daily updates, handoffs, remarks, open issues and blockers, and the health of the projects they work on. No number of the department.
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
    - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
    - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
    - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
    - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
    - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
-   - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
+   - A weight is shown, not multiplied: unlike KPIs are never added up to one score. The one exception is the score of a person, step 7.
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
    - `data_complete` is false when an input was missing or stale;
@@ -430,6 +470,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Someone who left:** nothing is shared with them; HR cancels the draft.
    - The score is the reviewer's own judgement: nothing is worked out from the KPIs (G-11). Nobody gets a message about a review (docs/03 names none).
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
+7. **Performance** (`/kpis`, `performance_people()`): whoever has people in their scope sees them in one table: open and overdue tasks, today's update and the review. HR, who reads nobody's tasks, sees "not visible to you" there, never 0. A row opens in place with the person's scorecard. Whoever has nobody sees their own scorecard.
+   - **The rates** (task closure, on time, daily updates, first-pass quality) are what the score is made of, so they stand beside it, for the same three roles and the same people, and nowhere else on the page. How somebody does in their KPIs stands on their scorecard. They are sums over sums of the last 30 finished days, worked out every night for people of every role by the rules of EMP-01 to EMP-04 (`kpi.people_work`).
+   - **Not counted:** what fell due on leave, a day off, a holiday, before the joining day, on the day somebody was added or before the panel opened. A task belongs to whoever had it when it was due.
+   - **The score** (Q-48) = 30% task closure + 30% on time + 20% daily updates + 20% quality. Whoever owes no daily updates is scored on the other three in the same proportion. With fewer than 5 tasks due, 5 updates due or 3 first reviews there is **no score, never 0**: so a role without tasks has none. Finance, HR, Talent, Sales, the Account Managers and the heads get theirs from recurring work (F8). The arrow compares it with the 30 days before.
+   - **Who sees it:** the Founder, the Business Head and HR (docs/04 §3 note 25). For everybody else the table has neither the score nor its rates: `performance_people()` gives those sums only where `private.reads_score_of()` is true. It is worked out when they ask and stored nowhere; nobody types one, sets a target for it or hangs a remark on it.
+   - It is not the score of a performance review, which the reviewer gives and the person reads (step 5).
 
 ### F20. Billing: invoices, payments, renewals
 
@@ -484,12 +530,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - each brand has competitors with their Meta page id and Google advertiser id;
   - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
   - a competitor is archived, never deleted; its snapshots stay;
+  - the brand itself is the first row of the table: its running ads, posts a week and channels as far as the panel has read them, else "Not known";
+  - above the table, each channel of the brand by itself: 28 days against the 28 before (reach of each day added up; for Google the clicks from search). A channel without a number says why. WhatsApp conversations are not counted;
   - recommendations are tracked to done.
 - **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 
 ### F24. Handover
 
-- **When someone leaves, changes team, is away for long, or a brand changes hands:** everything they hold is on one **Handover** page (`/handover?person=`), by kind: departments and units they lead, people reporting to them, brands as Account Manager, brand and project teams, projects, deals and calls, client issues, onboarding items and SOW lines, Studio items, creator campaigns, content, ad and social accounts, SEO sites and issues, defects, tasks, reviews and approvals waiting with them, blockers, blocked work that waits for them, decisions, joiner items, candidates, interviews they booked, remarks, alerts and covers. Listed without a tick, because they follow something else or keep the name of whoever began them: leave requests, task templates, joiner approvals, decisions and requisitions they raised, and interviews they are to take part in. Not listed: joiner sheets still in draft that name them as manager or buddy (HR changes the sheet), and other meetings they organise (the organiser is fixed; the others on it book a new one). Releases, incidents and task templates name no person, so there is nothing of theirs to move.
+- **When someone leaves, changes team, is away for long, or a brand changes hands:** everything they hold is on one **Handover** page (`/handover?person=`), by kind: departments and units they lead, people reporting to them, brands as Account Manager, brand and project teams, projects, deals and calls, client issues, onboarding items and SOW lines, Studio items, creator campaigns, content, ad and social accounts, SEO sites and issues, defects, tasks, reviews and approvals waiting with them, recurring work that names them, blockers, blocked work that waits for them, decisions, joiner items, candidates, interviews they booked, remarks, alerts and covers. Listed without a tick, because they follow something else or keep the name of whoever began them: leave requests, the task templates of a department they lead, joiner approvals, decisions and requisitions they raised, and interviews they are to take part in. Not listed: joiner sheets still in draft that name them as manager or buddy (HR changes the sheet), and other meetings they organise (the organiser is fixed; the others on it book a new one). Releases and incidents name no person, so there is nothing of theirs to move.
 - **Who:** the person's managers up the line, HR, the Business Head and the Founder; never the person themself, never the Portal Admin. When someone changed teams, the Team Lead or head of the department their open tasks are in opens it too, for what they can open. A record the reader cannot open is counted, not named. Each kind says who moves it.
 - **Moving:** tick, choose one or several people, check, hand over.
   - Every record goes through the rules of a single change: who may move it, who may receive it, nobody reviews or approves their own work. Someone who has left receives nothing.
@@ -534,12 +582,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F26. AI and Tech delivery
 
+- **Two entries in the menu** (user decision, 28 Dec 2026): Kiganto AI (`/ai`) and Kiganto Tech (`/tech`), each with the lists of its own projects and records. The projects and records themselves open under `/tech` for both, and the menu marks the branch they are of. A new project starts with the team it was opened from.
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
   - This is the internal check of an AI or Tech project. Sales proposals are not approved.
   - The approver is the Business Head or the Founder, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
   - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head and the Founder are excepted (user decision). A change of owner or approver starts the wait again.
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - It is given on the project's page, or from the list of the branch, where **Approve proposal** opens the scope and the facts first. Returning is on the project's page.
   - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change before it is sent, a return to drafting or a cancellation before it is sent ends the approval, and it is asked for again.
   - A project whose proposal has no approval, never given or ended since, comes back from a hold or a cancellation only to proposal drafting. One that was approved and sent is not asked twice.
   - Another department is no way round this. A project leaves AI and Tech with the step it has or a next one, and never from a proposal step. One that comes in from another department starts as a new one, at proposal drafting or at planning (or stays on hold or cancelled), and its documentation is confirmed again. A proposal without an approval then goes to drafting.
@@ -585,31 +635,52 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Alerts:** `joiner_setup_stale`, `setup_request_pending`, `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due`.
 - **KPIs:** HR-01, HR-02.
 
-### F28. Each person's Google Sheet for daily work (parked)
+### F28. Google Sheets, read live
 
-> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only; nothing in Phase 1 builds it.
+User decision, 28 December 2026 (Q-49). It replaces "panel only" of 24 December and the older design of one sheet for each person (branch p1-t22). Typing in the panel and loading CSV files stay possible.
 
-- **Trigger:** step ⑤ of the New joiner panel (docs/09 §8), or HR adds a sheet later from the person's progress view. HR picks who makes it:
-  - **HR, now:** the sheet is made on Create and the link goes in the welcome email;
-  - **the joiner:** a "Create my Google Sheet" get-started step waits for their first sign-in, and one click makes it;
-  - **none:** they use the panel forms only (default for the Founder, Business Head and Portal Admin).
-- **Columns.** From `sheet_templates` for the role and department: Date, Brand or project, What I did, Hours, Blockers, then the department's own (for example Spend and Results for Performance ads, Posts published for Social media, Client mood for Account Managers). Team Leads add Reviews done and Team blockers. HR can turn optional columns off and add custom ones. The chosen set is saved in `work_sheet_columns`.
-- **Making it.** Edge function `sheets-make` copies a blank sheet into the shared drive folder (`settings.people_sheets_folder`), names it "<name> · Daily work", writes the header row, protects it, adds data validation (dates, numbers, list choices, the person's brands and projects) and a hidden row id column, then shares it: the person edits; their manager and HR view. If HR linked an existing sheet, the missing columns are added at the right end instead.
-- **Reading it.** `sync-sheets` runs every `settings.sheet_sync_minutes` (15). It reads changed rows, gives each new row an id, checks every cell against its column type and `required`, and upserts `work_sheet_rows`. Good rows for a working day fill that day's `daily_updates` and `daily_update_items` through `maps_to` (Q-42). Bad cells are saved in `errors` and show red to the person and to HR.
-- **Changing it.** HR adds or turns off a column in the panel; the next run adds it to the sheet (never removes a column or its data) and sends `sheet_ready` to the person.
-- **Leaving.** On exit (F24) the sheet is set to view-only and kept in the shared drive; `work_sheets.status` becomes `archived`.
-- **Records:** `work_sheets`, `work_sheet_columns`, `work_sheet_rows`, `daily_updates`, `daily_update_items`, `sync_runs`.
-- **Alerts:** `work_sheet_not_made`, `work_sheet_sync_failed`, `work_sheet_rows_invalid`, `daily_update_missing`.
-- **KPIs:** the person's role KPIs that read `daily_updates.dept_fields` (for example spend and results for Performance ads).
+- **What is connected.** Any Google Sheet with the columns of an import template: 40 kinds, 39 of the 41 templates and blockers. The kinds and the words for every heading stand in one place, `spec/spec.py` (`sheet_kinds`) and `spec/sheet_words.py`; they make `templates/sheets/`, the notes on the headings and `docs/training/sheet-headings.generated.md`.
+- **Five workbooks** (`templates/sheets/Kiganto-*.xlsx`: setup, sales, money, daily, private), because whoever can open a Google file reads every tab in it. The split follows docs/04 sections 3 and 6: the file of the team has no column of money or private data and no kind that only some may read. The page warns when a file mixes them, or when somebody can open it who may not read all of that in the panel; "Make tabs for me" refuses to mix them. A tab with the heading `value_inr` of a project stops when the work of the team stands in the same file or somebody can open it who may not read it. A file of the team lists clients only when it acts for a Team Lead, an Account Manager, a sales executive or an employee, and only theirs. Columns may stand in any order; columns the panel does not know are left alone.
+- **Connecting** (`/admin/google-sheets`; Founder, Business Head, Portal Admin):
+  1. share the sheet with the panel's address as Editor, and paste its link;
+  2. for each tab choose what its rows are, whose rights it has and, if wanted, the team. The panel says which columns it recognised and checks the first 20 rows. Nothing is saved yet;
+  3. the person whose rights it has presses **Take over**. Only they can: nobody lends themselves the rights of somebody else.
+- **Real time.** Google sends a notice when a file changes; every file is also read every minute, whatever Google sends, and every 12 seconds while somebody is writing in it. With more than about 35 files each waits its turn (Google allows 60 readings a minute).
+- **A row** gets an id in a hidden column before it is saved. The column is not protected, because Google may refuse others to sort or delete rows over a protected one. So the id may get lost: a row without one is first looked for among the rows that are gone, by what it says, and then among the records, by their key or by the same value in every filled cell.
+- **A row that lost its id and was changed** is asked about on the page, once, with every record it may be: what the row says now, and what the panel has. The answer is one of them, or none. Until the person of the tab, the Founder or the Business Head answers, it is not saved, whatever is typed in it. An answer counts only for the question that was on the page. One of them: the record goes over to that row, and what differs is a change. None: a new record. With money (payments, invoices, proposals, contracts and their services, scopes and their lines) every new row is asked about that names the same invoice, client, deal, contract or scope as a row that disappeared in the last 60 days, in whatever file; also a payment with the same reference as another one, and a line in which nearly everything was typed over at once. Everything else is asked about for a day, when nearly all of it is the same. The likeliest 25 stand in one question.
+- **Only what the person of the tab may read.** What is asked, and what is written back into the sheet, is checked at that moment with that person's own rights, by the rules of the panel itself. A record they may not see any more (a task moved to another team) is not shown to them, not answered by them, and nothing of it is written into the sheet; the row says so without naming it, and the Founder or the Business Head can say that it is another one. The same for what a record points to: a client whom the person may not open is not named in their sheet, and the row says that the panel has another one. A tab whose person got another role asks nobody and shows its rows to nobody but the Founder, the Business Head and the Portal Admin until it is taken over again.
+- **"This one" said of a record that another line has by now,** or that was cancelled since, is asked again, never saved as a new one, also when that other line is deleted and comes back. "This one" for a record that another connected sheet has too, or that was only typed in the panel, links the row; what differs stays as the panel has it.
+- **When ids and contents contradict each other** (cells sorted, pasted or moved up without the hidden column), those rows are held: nothing is written from them or into them until their own cells are back or their id is taken away. What is typed into a held row is kept beside it, so that a later sort cannot give those words to another record. They are looked for over a whole reading at once, and also when they were edited since: a cell tells more the fewer rows say the same in it. The other rows of the tab go on. A second row that says the same in every cell is refused.
+- **Money that looks the same** as a payment or invoice of the panel waits for the same answer. A project is known by its client and name, so its tab among the money does not make it twice.
+- **Only what changed is written.** When the same cell was changed in the sheet and in the panel, the panel's value stays, the sheet shows it, and the row says so. Different cells of one row are both taken. A change in the panel goes back into the sheet.
+- **When a row is linked to a record that was there before,** the panel's values stand and the sheet fills only what the panel has empty.
+- **A copy of a connected file** ("Make a copy") brings the hidden ids along and is not started, because both would count what differs. When the first one was taken off, the copy goes on with its rows and their records, if it acts for the same person. When it acts for somebody else, each of its rows that was changed is asked about, and "this one" takes the correction. (Better: choose the new person on the same tab.) A line that stands with its hidden id in two connected sheets and says different things waits until it is taken out of one of them. A copy whose last two columns were emptied has no ids to be known by; there every new row with money is asked about that is about the same invoice, client, deal, contract or scope as a row of another connected sheet and says the same in at least half of its other cells.
+- **People and the panel at the same moment.** A value of the panel goes only into a row that still says what it said when the look began, and the panel sees where it landed. When lines moved in that instant, the other line gets its words back and the value comes with the next look (docs/08, "Lines that move"). A line of which nothing needed is left counts as gone.
+- **What the panel wrote** is read once more at the next look: somebody may have put the old value back at once.
+- **Deleting a row** in the sheet, or emptying it, changes nothing in the panel (G-02). The page counts such rows as "no longer in the sheet".
+- **The last column, `panel_state`,** says "Saved 28 Dec, 3:42 pm", or what is wrong: *Not complete yet* (a needed cell is empty), *Waiting* (it names something that is not there yet; tried again by itself), *Not saved* (with the reason).
+- **Rights.** Every row is written as the person the tab acts for, with the panel's own rules, history and messages. Whoever can edit the sheet in Google can write what that person may. The audit log names the sheet.
+- **Roles are not given through a live sheet.** Whoever can edit a sheet of people could otherwise make themselves Business Head. A role is changed in the panel (Access mapping); new people with a leading role, HR, Finance or Portal Admin come in only with the take-over, and only those whom the page named one by one and who were confirmed. **Who leads a team or a branch, and who somebody reports to,** is filled by the first take-over of the Founder or the Business Head, as the page listed it and they confirmed it; afterwards it is changed in the panel only, and the row says so. (Somebody new comes in with their manager, because nobody can be added without one.) Nobody's sign-in address changes through a sheet either, and delegations and sign-in domains are no kinds of a live sheet.
+- **Daily updates never come from a sheet** (user decision, 28 December 2026). Whoever can edit a sheet could write one in the name of a colleague, so everybody writes their own in the panel. A tab named `daily_updates` is not read and says so.
+- **Passwords, PAN, Aadhaar, card and bank numbers** are refused and not kept: the panel stores only that the cell was refused.
+- **One run at a time.** A run has a file for 2 minutes and renews that with every step; one that was too slow writes nothing more. A tab that cannot be written in does not hold up the others.
+- **The first take-over is quiet.** Only a request that waits for a decision (a hire, somebody who becomes HR) is sent, and the alerts, because they say what is true now. A row that has to wait during the take-over still belongs to it, as long as nobody changes it. After it every change does what it does in the panel, alerts included.
+- **A tab that the panel cannot get through** for more than 5 minutes stays live and says so on the page, with what to check (docs/08).
+- **A tab stops, and says why,** when a heading it needs is gone or stands twice, when it asks for a password, bank, card, PAN or Aadhaar number, when its person leaves or gets another role, when it is shared too widely (private kinds; or everybody with the link can write), or with more than 5,000 rows.
+- **Private kinds.** `people_private` acts only for HR and `people_costs` only for the Founder, the Business Head, HR or Finance, and only while the sheet is shared with nobody else. When Google does not say who can open it, it is not connected.
+- **Records:** `sheet_files`, `sheet_tabs`, `sheet_rows`, `sync_runs`, `audit_log.source`.
+- **Alerts:** `work_sheet_sync_failed` (Portal Admin), `work_sheet_rows_invalid` (the person the tab acts for).
 
 ---
 
 ## Scheduled jobs
 
-All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job with — under When is not built.
+All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job that works in the database may run for 15 minutes: its command sets that limit itself, because the hosted database stops everything else after 2 minutes, and it keeps its warnings to the log, because pg_cron starts no other job while a command of several statements says something (`20261228081000_52_job_time_limit`; how one sees a job that was cut off: the runbook, Background jobs). A job with — under When is not built.
 
 | Job | When | What |
 |---|---|---|
+| `private.live_tick()` | every 5 seconds | What changed since the last run: starts the alert rules that read it, tells the open pages that show it to read again, and calls `dispatch` for a new urgent message (Q-49, docs/03 §5 Alerts at once) |
+| `private.remove_old_job_runs()` | 04:20 | The history of background jobs: 2 days of runs that went well, 14 days of the others. Not a business record |
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
 | `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in, on their first five working days (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
@@ -620,7 +691,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `sync-social` (edge) | nightly, in several runs: Meta 01:47 to 09:27, YouTube and LinkedIn 02:03 to 04:23 | Instagram, Facebook, YouTube, LinkedIn |
 | `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
-| `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
+| `sync-sheets` (edge) | every minute, and at once when Google says that a sheet changed (`sheets-webhook`) | Connected Google Sheets into the records, and the panel's changes back (F28) |
 | `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 10:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
@@ -628,7 +699,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `kpi.delivery_late_ads()` | 01:15 | Ads KPIs of an earlier period, while late sales can still change them |
 | `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
-| `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead; a missed night is made good by the next, and nothing is made twice |
+| `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead, for the lead, a person, a role or each client's Account Manager (F8); a missed night is made good by the next, and nothing is made twice |
 | `private.tell_tasks_due_soon()` | every 15 min | Tells each assignee once what is due in the next 24 hours (`task_due_soon`) |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |

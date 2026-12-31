@@ -416,11 +416,11 @@ select ok(private.next_task_key() ~ '^KG-[0-9]+$' and not exists (select 1 from 
 select is(pg_temp.self_ins(pg_temp.pid(1)) || ' ' || pg_temp.self_ins(pg_temp.pid(5)) || ' ' || pg_temp.self_ins(pg_temp.pid(6))
           || ' ' || pg_temp.self_ins(pg_temp.pid(7)) || ' ' || pg_temp.self_ins(pg_temp.pid(11)) || ' ' || pg_temp.self_ins(pg_temp.pid(12))
           || ' ' || pg_temp.self_ins(pg_temp.pid(13)) || ' ' || pg_temp.self_ins(pg_temp.pid(14)),
-  '1 42501 42501 42501 42501 42501 42501 42501',
-  'self: the Founder does since P2-T11; the Head of Sales, Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
+  '1 1 42501 42501 42501 42501 42501 42501',
+  'self: the Founder does since P2-T11 and the Head of Sales since Q-50; Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
 select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
     select '', 'x', d.id, d.unit_id, %L, %L, now() + interval '2 days' from public.departments d where d.code = 'hr' $q$, pg_temp.pid(11), pg_temp.pid(11))),
-  'tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)',
+  'tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do (docs/04 §3)',
   'self: in plain words');
 
 -- ---- L-3 / QA decision 1: decisions only after submission ----------------------------------------------
@@ -569,7 +569,7 @@ select is(pg_temp.run_as(pg_temp.pid(11), format($q$ update public.tasks set tit
           || ' ' || pg_temp.run_as(pg_temp.pid(11), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(32), 'cancelled', 'Not needed')),
   '42501 42501', 'F8: HR changes no task that is not assigned to it (a task it filed earlier for Talent included)');
 select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ update public.tasks set title = 'Changed by HR' where id = %L $q$, pg_temp.t(32))),
-  'tasks: this role changes only the tasks assigned to it (docs/04 §3)', 'F8: in plain words');
+  'tasks: whoever checks this work approves it or asks for changes once it is submitted, and changes nothing else on it (docs/04 §3)', 'F8: in plain words (Q-48: HR checks Talent, and does no more than that)');
 
 -- ---- N-1: a signed-in insert keeps neither its id nor its template ------------------------------------
 select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$

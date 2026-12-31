@@ -1,19 +1,39 @@
 "use client";
 
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useId, useSyncExternalStore } from "react";
-import { useUnreadCount } from "@/components/notifications";
-import { activeHref, isNavGroup, type NavEntry, type NavLink } from "@/lib/nav";
-import { cn } from "@/lib/utils";
 import {
+  ChevronDown,
+  Ellipsis,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
+import Link from "next/link";
+import {
+  Fragment,
+  type ReactNode,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useUnreadCount } from "@/components/notifications";
+import {
+  activeHref,
+  isNavGroup,
+  type NavEntry,
+  type NavGroup,
+  type NavLink,
+} from "@/lib/nav";
+import { cn } from "@/lib/utils";
+import { usePlacePath } from "./branch-page";
+import { BranchMark } from "./BranchMark";
+import { sumOf } from "./menu-counts";
+import {
+  MENU_NUMBER,
   useMenuCounts,
   WaitingCount,
   waitingText,
   WaitingWords,
 } from "./MenuCounts";
-import { NAV_ICONS } from "./nav-icons";
+import { NavMark } from "./NavMark";
 import {
   isSidebarCollapsed,
   setSidebarCollapsed,
@@ -23,29 +43,7 @@ import {
 const notCollapsedOnServer = () => false;
 
 /**
- * The product mark: "K" and "Kiganto OS". The link is named by its own text,
- * "K, Kiganto OS home", the one name of the home link (P2-T01), also on the
- * top bar's link on a phone. It starts with what is shown: "K Kiganto OS",
- * or only "K" when folded (WCAG 2.5.3, 3.2.4).
- */
-export function Brand({ className }: { className?: string }) {
-  return (
-    <Link
-      href="/"
-      className={cn("flex min-w-0 items-center gap-2.5 rounded-md", className)}
-    >
-      <span className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold">
-        K<span className="sr-only">,</span>
-      </span>{" "}
-      <span className="sidebar-collapsed:sr-only truncate text-sm font-semibold">
-        Kiganto OS <span className="sr-only">home</span>
-      </span>
-    </Link>
-  );
-}
-
-/**
- * The Inbox unread dot (docs/09 §2 "Inbox •3"; P1-T19 with P1-T11's
+ * The Inbox's unread number (docs/09 §2; P1-T19 with P1-T11's
  * useUnreadCount). Shown only when the count is above 0. While the count is
  * loading, after a failed load or outside the provider it is null and nothing
  * shows, never a 0 (G-10). The hook counts at most 100 rows, so 100 reads
@@ -55,13 +53,10 @@ export function unreadText(count: number): string {
   return count >= 100 ? "100+" : String(count);
 }
 
-function UnreadDot({ count }: { count: number }) {
+function UnreadNumber({ count }: { count: number }) {
   const text = unreadText(count);
   return (
-    <span
-      data-unread={text}
-      className="bg-primary text-primary-foreground sidebar-collapsed:absolute sidebar-collapsed:top-1 sidebar-collapsed:right-1 sidebar-collapsed:size-2 sidebar-collapsed:min-w-0 sidebar-collapsed:p-0 ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums"
-    >
+    <span data-unread={text} className={MENU_NUMBER}>
       <span aria-hidden="true" className="sidebar-collapsed:sr-only">
         {text}
       </span>
@@ -70,23 +65,42 @@ function UnreadDot({ count }: { count: number }) {
   );
 }
 
+/** What every line of the menu needs to know. */
+interface MenuState {
+  /** The href of the current page. */
+  current: string | null;
+  collapsed: boolean;
+  /** The Inbox's unread count, or null when it is not known. */
+  unread: number | null;
+  /** By href: remarks and alerts that wait for me; no entry also while unknown. */
+  counts: ReadonlyMap<string, number>;
+}
+
+/** One line of the menu: 34 px, 44 on touch, the current page tinted. */
+const line = (current: boolean) =>
+  cn(
+    "relative flex h-8.5 w-full items-center gap-2.5 rounded-md pr-1.5 pl-2.5 text-left text-sm font-medium transition-colors pointer-coarse:h-11",
+    "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
+    current
+      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+      : "text-sidebar-foreground hover:bg-surface-2",
+  );
+
 function SidebarLink({
   link,
-  current,
-  collapsed,
-  unread = null,
-  waiting = 0,
+  menu,
+  part = false,
 }: {
   link: NavLink;
-  current: boolean;
-  collapsed: boolean;
-  /** Inbox only: the unread count, or null when it is not known. */
-  unread?: number | null;
-  /** Every other entry: remarks and alerts there that wait for me; 0 also while unknown, and shows nothing. */
-  waiting?: number;
+  menu: MenuState;
+  /** A part of the branch above it. */
+  part?: boolean;
 }) {
-  const Icon = NAV_ICONS[link.icon];
-  const dot = unread !== null && unread > 0;
+  const { collapsed } = menu;
+  const current = link.href === menu.current;
+  const inbox = link.id === "inbox";
+  const unread = inbox ? (menu.unread ?? 0) : 0;
+  const waiting = inbox ? 0 : (menu.counts.get(link.href) ?? 0);
   const words = useId();
   return (
     <>
@@ -96,7 +110,7 @@ function SidebarLink({
         aria-describedby={waiting > 0 ? words : undefined}
         title={
           collapsed
-            ? dot
+            ? unread > 0
               ? `${link.label}, ${unreadText(unread)} unread`
               : waiting > 0
                 ? `${link.label}: ${waitingText(waiting)}`
@@ -104,19 +118,17 @@ function SidebarLink({
             : undefined
         }
         className={cn(
-          "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
-          "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
-          current
-            ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-            : "text-sidebar-foreground hover:bg-accent hover:text-accent-foreground",
+          line(current),
+          part && "pl-6",
+          link.under && "h-7.5 pl-10 text-[13px]",
         )}
       >
-        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        <NavMark link={link} current={current} small={Boolean(link.under)} />
         <span className="sidebar-collapsed:sr-only truncate">{link.label}</span>
-        {dot ? (
+        {unread > 0 ? (
           <>
             {" "}
-            <UnreadDot count={unread} />
+            <UnreadNumber count={unread} />
           </>
         ) : waiting > 0 ? (
           <WaitingCount count={waiting} />
@@ -127,20 +139,105 @@ function SidebarLink({
   );
 }
 
-function SidebarGroup({
-  entry,
-  current,
-  collapsed,
-  unread,
-  counts,
+function LinkItems({
+  links,
+  menu,
+  part,
 }: {
-  entry: Extract<NavEntry, { items: NavLink[] }>;
-  current: string | null;
-  collapsed: boolean;
-  unread: number | null;
-  counts: ReadonlyMap<string, number>;
+  links: readonly NavLink[];
+  menu: MenuState;
+  part?: boolean;
 }) {
+  return links.map((link) => (
+    <li key={link.id}>
+      <SidebarLink link={link} menu={menu} part={part} />
+    </li>
+  ));
+}
+
+/**
+ * A line that opens and closes a list: a branch with parts (Kiganto Agency),
+ * or "More" at the end of a group. Its number is all that waits in the list.
+ * Closed, it is marked when the page is in it.
+ */
+function Fold({
+  label,
+  within,
+  mark,
+  links,
+  menu,
+  startsOpen,
+}: {
+  label: string;
+  /** For "More": the group, which only a screen reader needs to hear. */
+  within?: string;
+  mark: (here: boolean) => ReactNode;
+  links: readonly NavLink[];
+  menu: MenuState;
+  startsOpen: boolean;
+}) {
+  // Until somebody presses it, it is open where the page is.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const has = links.some(({ href }) => href === menu.current);
+  const open = chosen ?? (startsOpen || has);
+  const here = !open && has;
+  const waiting = sumOf(menu.counts, links);
+  const list = useId();
+  const words = useId();
+  const name = within ? `${label} in ${within}` : label;
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={list}
+        aria-current={here ? "true" : undefined}
+        aria-describedby={waiting > 0 ? words : undefined}
+        title={
+          menu.collapsed
+            ? waiting > 0
+              ? `${name}: ${waitingText(waiting)}`
+              : name
+            : undefined
+        }
+        onClick={() => setChosen(!open)}
+        className={line(here)}
+      >
+        {mark(here)}
+        <span className="sidebar-collapsed:sr-only truncate">
+          {label}
+          {within ? (
+            <>
+              {" "}
+              <span className="sr-only">in {within}</span>
+            </>
+          ) : null}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "text-tertiary sidebar-collapsed:hidden size-4 shrink-0 transition-transform",
+            !open && "-rotate-90",
+          )}
+        />
+        {waiting > 0 ? <WaitingCount count={waiting} /> : null}
+      </button>
+      {waiting > 0 ? <WaitingWords id={words} count={waiting} /> : null}
+      <ul
+        id={list}
+        hidden={!open}
+        aria-label={name}
+        className="mt-0.5 flex flex-col gap-0.5"
+      >
+        <LinkItems links={links} menu={menu} part={!within} />
+      </ul>
+    </>
+  );
+}
+
+function SidebarGroup({ entry, menu }: { entry: NavGroup; menu: MenuState }) {
   const headingId = useId();
+  const more = entry.items.filter((link) => link.more);
   return (
     <li className="mt-4 first:mt-0">
       <div
@@ -150,31 +247,41 @@ function SidebarGroup({
         {entry.label}
       </div>
       <ul aria-labelledby={headingId} className="flex flex-col gap-0.5">
-        {entry.items.map((link) => (
-          <li key={link.id}>
-            <SidebarLink
-              link={link}
-              current={link.href === current}
-              collapsed={collapsed}
-              unread={link.id === "inbox" ? unread : null}
-              waiting={counts.get(link.href)}
+        <LinkItems links={entry.items.filter((l) => !l.more)} menu={menu} />
+        {more.length > 0 ? (
+          <li>
+            <Fold
+              label="More"
+              within={entry.label}
+              mark={() => (
+                <span
+                  aria-hidden="true"
+                  className="bg-accent text-muted-foreground flex size-5.5 shrink-0 items-center justify-center rounded-md"
+                >
+                  <Ellipsis className="size-3.5" />
+                </span>
+              )}
+              links={more}
+              menu={menu}
+              startsOpen={false}
             />
           </li>
-        ))}
+        ) : null}
       </ul>
     </li>
   );
 }
 
 /**
- * The sidebar (docs/09 §1 and §2): only the modules the person's role can
- * open (lib/nav.ts, from docs/04 §3). 240 px, folded to 56 px on request; the
- * choice is kept on this device. Hidden below the md breakpoint, where
- * MobileNav takes over. A convenience only: RLS decides what each page shows.
+ * The menu (docs/09 §2): only the modules the person's role can open
+ * (lib/nav.ts, from docs/04 §3), under the headings of the prototype, with the
+ * four branches between them. 232 px below the top bar, folded to 56 px on
+ * request; the choice is kept on this device. Hidden below the md breakpoint,
+ * where MobileNav takes over. A convenience only: RLS decides what each page
+ * shows.
  */
 export function Sidebar({ entries }: { entries: NavEntry[] }) {
-  const pathname = usePathname();
-  const current = activeHref(pathname, entries);
+  const current = activeHref(usePlacePath(), entries);
   const collapsed = useSyncExternalStore(
     subscribeToRoot,
     isSidebarCollapsed,
@@ -182,39 +289,45 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
   );
   const unread = useUnreadCount();
   const counts = useMenuCounts();
+  const menu: MenuState = { current, collapsed, unread, counts };
 
   return (
-    <aside className="bg-sidebar sidebar-collapsed:w-14 sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r transition-[width] md:flex">
-      <div className="sidebar-collapsed:justify-center sidebar-collapsed:px-0 flex h-14 shrink-0 items-center border-b px-3">
-        <Brand />
-      </div>
+    <aside className="bg-sidebar sidebar-collapsed:w-14 sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-58 shrink-0 flex-col border-r transition-[width] md:flex">
       <nav
         aria-label="Main"
-        className="sidebar-collapsed:px-1.5 relative flex-1 overflow-y-auto px-2 py-3"
+        className="sidebar-collapsed:px-1.5 relative flex-1 overflow-y-auto px-2.5 py-3.5"
       >
         <ul className="flex flex-col gap-0.5">
-          {entries.map((entry) =>
-            isNavGroup(entry) ? (
-              <SidebarGroup
-                key={entry.id}
-                entry={entry}
-                current={current}
-                collapsed={collapsed}
-                unread={unread}
-                counts={counts}
-              />
-            ) : (
-              <li key={entry.id}>
-                <SidebarLink
-                  link={entry}
-                  current={entry.href === current}
-                  collapsed={collapsed}
-                  unread={entry.id === "inbox" ? unread : null}
-                  waiting={counts.get(entry.href)}
-                />
-              </li>
-            ),
-          )}
+          {entries.map((entry, at) => {
+            // The branches have no heading: a little air before the first one.
+            const apart = entry.branch && at > 0 && !entries[at - 1].branch;
+            if (!isNavGroup(entry))
+              return (
+                <li key={entry.id} className={cn(apart && "mt-4")}>
+                  <SidebarLink link={entry} menu={menu} />
+                </li>
+              );
+            const { branch } = entry;
+            return (
+              <Fragment key={entry.id}>
+                {branch ? (
+                  <li className={cn(apart && "mt-4")}>
+                    <Fold
+                      label={entry.label}
+                      mark={(here) => (
+                        <BranchMark branch={branch} current={here} />
+                      )}
+                      links={entry.items}
+                      menu={menu}
+                      startsOpen
+                    />
+                  </li>
+                ) : (
+                  <SidebarGroup entry={entry} menu={menu} />
+                )}
+              </Fragment>
+            );
+          })}
         </ul>
       </nav>
       <div className="sidebar-collapsed:justify-center flex shrink-0 border-t p-2">
@@ -223,7 +336,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
           onClick={() => setSidebarCollapsed(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="text-muted-foreground hover:bg-accent hover:text-accent-foreground flex size-9 items-center justify-center rounded-md"
+          className="text-muted-foreground hover:bg-surface-2 hover:text-foreground flex size-8.5 items-center justify-center rounded-md pointer-coarse:size-11"
         >
           {collapsed ? (
             <PanelLeftOpen aria-hidden="true" className="size-4" />

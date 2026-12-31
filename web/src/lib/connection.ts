@@ -54,10 +54,10 @@ function subscribe(listener: () => void) {
   };
 }
 
+/** What is known now, without asking. */
+export const connectionNow = (): Connection =>
+  !navigator.onLine ? "offline" : signedOut ? "signed-out" : "ok";
+
 export function useConnection(): Connection {
-  return useSyncExternalStore(
-    subscribe,
-    () => (!navigator.onLine ? "offline" : signedOut ? "signed-out" : "ok"),
-    () => "ok",
-  );
+  return useSyncExternalStore(subscribe, connectionNow, () => "ok");
 }

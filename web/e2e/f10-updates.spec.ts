@@ -224,7 +224,7 @@ async function signInAndLink(
   link(who);
   await page.goto("/updates");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Daily updates" }),
+    page.getByRole("heading", { level: 1, name: "Daily update", exact: true }),
   ).toBeVisible();
 }
 
@@ -315,6 +315,15 @@ test.describe("F10 daily updates", () => {
     await expect(banner).toBeEmpty();
     await worker.setViewportSize({ width: 1280, height: 900 });
     await submitUpdate(worker, TODAY_TEXT);
+    // One update with two times, from the settings (Q-11), and the green word once it is in.
+    await worker.reload();
+    await expect(worker.getByText("Submitted today.")).toBeVisible();
+    await expect(
+      worker.getByText(/The reminder comes at .+; the update is due by /),
+    ).toBeVisible();
+    await expect(
+      worker.getByRole("region", { name: "Your open tasks" }),
+    ).toBeVisible();
     expect(
       localSql(
         `select (submitted_at is not null)::text || ' ' ||
@@ -351,6 +360,10 @@ test.describe("F10 daily updates", () => {
     //    today, late on the earlier day, "Update not submitted" on the day
     //    before it.
     await signInAndLink(lead, request, LEAD);
+    const fresh = lead.getByRole("region", { name: "Team freshness" });
+    await expect(
+      fresh.getByRole("listitem").filter({ hasText: WORKER.display }),
+    ).toContainText(/^E2E Updates WorkerSubmitted/);
     await lead.goto("/updates?view=team");
     await expect(
       lead.getByRole("heading", { level: 2, name: "Team updates" }),

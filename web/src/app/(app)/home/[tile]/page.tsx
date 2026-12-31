@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,6 +16,7 @@ import {
   tileHref,
   wordsOf,
 } from "@/components/home/tiles";
+import { PageName } from "@/components/layout/page-name";
 import { requireMe } from "@/lib/auth/require-me";
 
 type Params = Promise<{ tile: string }>;
@@ -68,12 +70,13 @@ export default async function HomeRecordsPage({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <Link
+        <BackLink
           href="/"
           className="text-link w-fit text-sm underline underline-offset-4"
         >
           Back to home
-        </Link>
+        </BackLink>
+        <PageName name={words.title} />
         <h1 className="text-2xl font-semibold">
           {words.title}
           {part ? `: ${part}` : ""}

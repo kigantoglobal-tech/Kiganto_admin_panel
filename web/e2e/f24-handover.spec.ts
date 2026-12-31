@@ -300,7 +300,11 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
     await expectNoAxeViolations(hr, "people and roles");
     await fitsPhone(hr, "people and roles, one person");
     await hr.goto("/admin/people-roles?q=E2E79");
-    await expect(hr.getByRole("link", { name: LEAVER.name })).toBeVisible();
+    await expect(
+      hr
+        .getByRole("table", { name: "People and roles" })
+        .getByRole("link", { name: LEAVER.name }),
+    ).toBeVisible();
     await fitsPhone(hr, "people and roles");
     await hr.goto(`/admin/people-roles?person=${HR.id}`);
     await expect(hr.getByText(/Nobody changes their own role/)).toBeVisible();

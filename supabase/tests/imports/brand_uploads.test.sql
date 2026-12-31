@@ -279,9 +279,10 @@ select is(
 
 -- =====================================================================================================
 -- D. assignment in their own area (user decision 2026-12-24, second message; 24_brand_member_assign,
---    narrowed by 24_brand_member_scope_r2 after the first reviews): the DMH and the Operations Head for a
---    person of a unit they head (or their home unit, never management) on a brand with a live contract
---    line of that same unit; the Team Lead for a person of its home or led department, for that
+--    narrowed by 24_brand_member_scope_r2 after the first reviews; 28 Dec 2026, 49_operations_head_assigns:
+--    the Operations Head in every unit that works for clients, by role): the DMH for a person of a unit
+--    they head (or their home unit, never management), the Operations Head for a person of the four units,
+--    on a brand with a live contract line of that same unit; the Team Lead for a person of its home or led department, for that
 --    department, on a brand with a live line of it. Never themselves, never the Founder or the Business
 --    Head, never as account_manager, never through grants or delegations. In the panel (direct SQL as the
 --    person) and by upload. brands writes are not widened; the Founder and the BH keep full rights. No
@@ -402,33 +403,38 @@ select is(
   || ' | 9 - ' || pg_temp.no_line(),
   'D2: the DMH is refused a Studio brand, a Studio person, a Sales person, the account_manager role, a Studio department, itself (H-1), the Business Head, and a brand it is on with no line of its unit (told why)');
 
--- ---- the Operations Head: neither the units of the role (Q-35) nor a stand-in turn give a scope (M-1) --
+-- ---- the Operations Head: the four units by role, heading none; a stand-in turn gives nobody a scope (M-1) --
 insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
   ('e2400000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004',
    current_date - 2, current_date + 3, '{approvals}');
 select is(
-  (select pg_temp.errs(pg_temp.check(pg_temp.uid('oh'), 'brand_members', pg_temp.hd('members'), jsonb_build_array(
+  (select pg_temp.outcome(pg_temp.check(pg_temp.uid('oh'), 'brand_members', pg_temp.hd('members'), jsonb_build_array(
      pg_temp.mrow(2, 'p1t24-studio', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'),
-     pg_temp.mrow(3, 'p1t24-agency', 'jai.test@kigantoglobal.test', 'executor', 'social_media'))))
+     pg_temp.mrow(3, 'p1t24-tech', 'tech.p1t24@kigantoglobal.test', 'executor', 'tech'),
+     pg_temp.mrow(4, 'p1t24-perf', 'perf.p1t24@kigantoglobal.test', 'executor', 'performance_ads'))))
+   || ' :: heads ' || (select count(*) from public.business_units where head_person_id = pg_temp.uid('oh'))
    || ' :: sees ' || pg_temp.sees('oh')),
-  '2 - ' || pg_temp.no_line() || ' | 3 - ' || pg_temp.no_line()
-  || ' :: sees p1t24-agency,p1t24-mixed,p1t24-perf,p1t24-seo,p1t24-studio,p1t24-tech,p1t24-visible',
-  'D3: the Operations Head sees the brands of all units by role, and stands in for the DMH, but may assign on none of them (scope is home or led only)');
+  'ready ok=3 bad=0 :: heads 0 :: sees p1t24-agency,p1t24-mixed,p1t24-perf,p1t24-seo,p1t24-studio,p1t24-tech,p1t24-visible',
+  'D3: the Operations Head heads no unit, and by role may put a Studio, a Tech and an Agency person on a brand with a line of their unit');
 update public.delegations set ends_on = current_date - 1 where id = 'e2400000-0000-4000-8000-000000000001';
+-- Whoever covers for the Operations Head: what covers gave before, which is no scope.
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers)
+select ('e2400000-0000-4000-8000-00000000001' || right(x::text, 1))::uuid, pg_temp.uid('oh'), x, current_date - 2, current_date + 3, '{approvals,alerts,remarks}'
+from unnest(array[pg_temp.uid('dmh'), pg_temp.uid('tl'), pg_temp.uid('emp')]) x;
 select is(
-  (select pg_temp.sees('oh') || ' :: written ' || count(*)
-   from public.brand_members where created_by = 'a0000000-0000-4000-8000-000000000004'),
-  'p1t24-agency,p1t24-mixed,p1t24-perf,p1t24-seo,p1t24-studio,p1t24-tech,p1t24-visible :: written 0',
-  'D4: once the stand-in turn ends they see the same, by role, and nothing they could have written outlives it');
+  array(select u.who || ' ' || pg_temp.ins(u.who, 'b2400000-0000-4000-8000-000000000006', 'a2400000-0000-4000-8000-000000000003', 'tech')
+               || ' ' || pg_temp.ins(u.who, 'b2400000-0000-4000-8000-000000000004', 'a2400000-0000-4000-8000-000000000002', 'studio')
+        from users u where u.who in ('dmh', 'oh', 'tl', 'emp') order by u.n),
+  '{"dmh 42501 42501","oh 1 1","tl 42501 42501","emp 42501 42501"}'::text[],
+  'D4: whoever covers for the Operations Head puts nobody on a Tech or Studio brand; the Operations Head does');
+update public.delegations set ends_on = current_date - 1 where id::text like 'e2400000-0000-4000-8000-00000000001%';
 
--- The Operations Head heads Studio and Tech (fixture; its home unit is management, which never counts).
-update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000004' where code in ('studio', 'tech');
 select is(
   (select pg_temp.outcome(pg_temp.check_apply(pg_temp.uid('oh'), 'brand_members', pg_temp.hd('members'), jsonb_build_array(
      pg_temp.mrow(2, 'p1t24-studio', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'),
      pg_temp.mrow(3, 'p1t24-mixed', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'),
      pg_temp.mrow(4, 'p1t24-tech', 'tech.p1t24@kigantoglobal.test', 'executor', 'tech'))))),
-  'applied ok=3 bad=0', 'D5: the Operations Head loads a Studio person onto Studio brands and a Tech person onto a Tech brand (units it heads)');
+  'applied ok=3 bad=0', 'D5: the Operations Head loads a Studio person onto Studio brands and a Tech person onto a Tech brand');
 select is(
   (select pg_temp.errs(pg_temp.check(pg_temp.uid('oh'), 'brand_members', pg_temp.hd('members'), jsonb_build_array(
      pg_temp.mrow(2, 'p1t24-studio', 'jai.test@kigantoglobal.test', 'executor', ''),
@@ -441,7 +447,7 @@ select is(
      pg_temp.mrow(9, 'p1t24-tech', 'bharat.test@kigantoglobal.test', 'observer', ''),
      pg_temp.mrow(10, 'p1t24-visible', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'))))),
   '2 - you may not add this row: it is outside what your role may write'
-  || ' | 3 - ' || pg_temp.no_line()
+  || ' | 3 - you may not add this row: it is outside what your role may write'
   || ' | 4 - you may not add this row: it is outside what your role may write'
   || ' | 5 - you may not add this row: it is outside what your role may write'
   || ' | 6 - you may not add this row: it is outside what your role may write'
@@ -449,7 +455,7 @@ select is(
   || ' | 8 - you may not add this row: it is outside what your role may write'
   || ' | 9 - you may not add this row: it is outside what your role may write'
   || ' | 10 - ' || pg_temp.no_line(),
-  'D6: the Operations Head is refused an Agency person; an Agency brand; a Tech person on a brand with only a Studio line, or whose Tech lines ended or sit on a cancelled contract; another unit''s department; itself; the Founder; the Business Head; a brand with no line of its units (told why)');
+  'D6: the Operations Head is refused an Agency person on a Studio brand; a Studio person on an Agency brand; a Tech person on a brand with only a Studio line, or whose Tech lines ended or sit on a cancelled contract; another unit''s department; itself; the Founder; the Business Head; a brand with no line of its units (told why)');
 
 -- ---- the Team Lead (home and led: social media; it also leads SEO here, fixture) ----------------------
 update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000009' where code = 'seo';
@@ -506,15 +512,16 @@ select is(
 select is(
   array[pg_temp.ins('oh', 'b2400000-0000-4000-8000-000000000004', 'a2400000-0000-4000-8000-000000000003', 'tech'),
         pg_temp.ins('oh', 'b2400000-0000-4000-8000-000000000007', 'a2400000-0000-4000-8000-000000000003', 'tech'),
-        pg_temp.ins('oh', 'b2400000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010', 'social_media'),
+        pg_temp.ins('oh', 'b2400000-0000-4000-8000-000000000003', 'a2400000-0000-4000-8000-000000000002', 'studio'),
+        pg_temp.ins('oh', 'b2400000-0000-4000-8000-000000000003', 'a2400000-0000-4000-8000-000000000005', 'performance_ads'),
         pg_temp.ins('dmh', 'b2400000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000010', 'social_media'),
         pg_temp.ins('dmh', 'b2400000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000010', 'social_media'),
         pg_temp.ins('dmh', 'b2400000-0000-4000-8000-000000000003', 'a2400000-0000-4000-8000-000000000002', 'studio'),
         pg_temp.ins('tl', 'b2400000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000010', 'social_media'),
         pg_temp.ins('tl', 'b2400000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000010', 'social_media'),
         pg_temp.ins('dmh', 'b2400000-0000-4000-8000-000000000003', 'a2400000-0000-4000-8000-000000000005', 'performance_ads')],
-  '{42501,42501,42501,42501,42501,42501,42501,42501,1}'::text[],
-  'D11: panel inserts by brand id: a Tech person on a brand with only a Studio line, or only ended and cancelled Tech lines; an Agency brand for the Operations Head; a Studio brand, a member-only brand and a Studio person for the DMH; a person on a brand with only another department''s line, or an ended or cancelled one, for the Team Lead: all refused; an Agency person onto an Agency brand by the DMH is written');
+  '{42501,42501,42501,1,42501,42501,42501,42501,42501,1}'::text[],
+  'D11: panel inserts by brand id: a Tech person on a brand with only a Studio line, or only ended and cancelled Tech lines; a Studio person on an Agency brand for the Operations Head; a Studio brand, a member-only brand and a Studio person for the DMH; a person on a brand with only another department''s line, or an ended or cancelled one, for the Team Lead: all refused; an Agency person onto an Agency brand by the Operations Head and by the DMH is written');
 select is(
   array[pg_temp.run_as(pg_temp.uid('oh'), $q$ update public.brand_members set person_id = 'a2400000-0000-4000-8000-000000000003'
           where brand_id = 'b2400000-0000-4000-8000-000000000004' and person_id = 'a2400000-0000-4000-8000-000000000002' $q$),
@@ -589,8 +596,8 @@ select is(
           where brand_id = 'b2400000-0000-4000-8000-000000000004' $q$),
         pg_temp.run_as(pg_temp.uid('oh'), $q$ update public.brand_members set to_date = current_date
           where brand_id = 'b2400000-0000-4000-8000-000000000003' $q$)],
-  '{1,1,1,0,0}'::text[],
-  'D17: in the panel the TL, the DMH and the Operations Head end an assignment in their area (to_date); not one outside it, nor their own');
+  '{1,1,1,0,4}'::text[],
+  'D17: in the panel the TL, the DMH and the Operations Head end an assignment in their area (to_date), the Operations Head of the Agency too; not one outside it, nor their own');
 select is(
   array[pg_temp.run_as(pg_temp.uid('tl'), $q$ update public.brand_members set brand_id = 'b2400000-0000-4000-8000-000000000005'
           where brand_id = 'b2400000-0000-4000-8000-000000000003' and person_id = 'a0000000-0000-4000-8000-000000000010' $q$),
@@ -636,7 +643,8 @@ select is(
         'brand_members_scope_message 23 private.brand_members_scope_message',
         'import_twice 5 private.import_twice',  -- only while a file of members is loaded (P5 go-live)
         'last_day_stays_past 19 private.last_day_stays_past',
-        'onboarding_follows 21 private.onboarding_records_changed'],
+        'onboarding_follows 21 private.onboarding_records_changed',
+        'zz_live_mark 28 private.live_mark'],  -- alerts at once and live pages (Q-49)
   'D21: the helpers: definer with a fixed search_path, anon runs none; the scope itself only inside them; the message trigger is an invoker BEFORE INSERT OR UPDATE row trigger');
 select is(
   array(select policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' / ' || coalesce(with_check, '-')

@@ -42,7 +42,7 @@ export interface ProjectRow {
   owner: string | null;
   owner_id: string | null;
   unit: string | null;
-  /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
+  /** Kiganto AI and Kiganto Tech projects also have a page under /tech (P4-T08). */
   tech: boolean;
   department: string | null;
 }
@@ -138,7 +138,7 @@ function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /** Project id to value (paise), for the projects whose value the viewer may read; absent otherwise. */
-type ValueMap = Map<string, number | null>;
+export type ValueMap = Map<string, number | null>;
 
 /**
  * Values for the rows the viewer may read (docs/04 §6): every row for the
@@ -186,6 +186,14 @@ async function loadValues(
     if (row.id) values.set(row.id, row.value ?? null);
   }
   return values;
+}
+
+/** The values of these projects for whoever may read them, for the lists of Kiganto AI and Kiganto Tech. */
+export async function loadProjectValues(
+  rows: readonly { id: string; brand_id: string | null }[],
+): Promise<ValueMap | null> {
+  const me = await requireMe();
+  return loadValues(await createClient(), me, rows);
 }
 
 export async function loadProjects(): Promise<ProjectRow[] | null> {

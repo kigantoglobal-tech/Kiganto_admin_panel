@@ -206,6 +206,6 @@ select set_config('app.environment', 'staging', true);
 select private.schedule_contract_jobs();
 select private.schedule_contract_jobs();
 select results_eq($$ select schedule::text, command::text, active from cron.job where jobname = 'kiganto-contracts-end' $$,
-  $$ values ('35 18 * * *', 'select private.end_due_contracts()', true) $$, 'staging: once, every night at 00:05 IST');
+  $$ values ('35 18 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.end_due_contracts()', true) $$, 'staging: once, every night at 00:05 IST');
 select * from finish();
 rollback;

@@ -28,6 +28,7 @@ create type public.qualification as enum ('unqualified', 'qualified', 'disqualif
 create type public.call_kind as enum ('sales_call', 'c1', 'c2', 'growth_plan', 'negotiation', 'account_review');
 create type public.call_status as enum ('scheduled', 'completed', 'no_show', 'cancelled', 'rescheduled');
 create type public.proposal_status as enum ('drafting', 'in_review', 'approved', 'sent', 'revised', 'accepted', 'rejected', 'expired');
+create type public.pitch_outcome as enum ('waiting', 'accepted', 'declined', 'cancelled');
 create type public.contact_channel as enum ('call', 'email', 'whatsapp', 'meeting', 'other');
 create type public.checklist_status as enum ('pending', 'done', 'not_applicable');
 create type public.invoice_kind as enum ('pro_forma', 'tax_invoice', 'credit_note');
@@ -40,6 +41,7 @@ create type public.milestone_status as enum ('planned', 'in_progress', 'submitte
 create type public.task_status as enum ('draft', 'assigned', 'acknowledged', 'in_progress', 'blocked', 'submitted', 'under_review', 'changes_requested', 'approved', 'closed', 'cancelled');
 create type public.priority as enum ('low', 'normal', 'high', 'urgent');
 create type public.effort as enum ('xs', 's', 'm', 'l', 'xl');
+create type public.recurring_receiver as enum ('lead', 'person', 'role', 'brand_managers');
 create type public.task_source as enum ('manual', 'remark', 'alert', 'decision', 'template', 'recurring', 'improvement', 'import');
 create type public.review_decision as enum ('approved', 'changes_requested', 'rejected');
 create type public.blocker_status as enum ('open', 'resolved', 'cancelled');
@@ -71,11 +73,13 @@ create type public.thread_type as enum ('instruction', 'question', 'feedback', '
 create type public.thread_status as enum ('open', 'answered', 'done_check', 'resolved', 'reopened', 'cancelled');
 create type public.message_kind as enum ('message', 'system');
 create type public.participant_role as enum ('raiser', 'assignee', 'mentioned', 'watcher');
+create type public.chat_kind as enum ('direct', 'group');
+create type public.chat_role as enum ('owner', 'member');
 create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
 create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked', 'withdrawn');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
-create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push');
+create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push', 'brevo');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
 create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skipped', 'failed', 'provider_off');
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
@@ -84,6 +88,9 @@ create type public.joiner_setup_status as enum ('draft', 'submitted', 'created',
 create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member', 'hr_role');
 create type public.sheet_setup_by as enum ('hr', 'joiner', 'none');
 create type public.work_sheet_status as enum ('pending', 'created', 'linked', 'sync_error', 'archived');
+create type public.sheet_file_status as enum ('looking', 'connected', 'failed', 'off');
+create type public.sheet_tab_status as enum ('found', 'checking', 'ready', 'first', 'live', 'stopped', 'off');
+create type public.sheet_row_status as enum ('saved', 'incomplete', 'waiting', 'refused', 'gone');
 create type public.sheet_column_type as enum ('text', 'number', 'money', 'date', 'yes_no', 'list');
 
 create table public.business_units (
@@ -103,7 +110,7 @@ alter table public.business_units enable row level security;
 comment on table public.business_units is 'The four teams plus shared functions and management.';
 comment on column public.business_units.id is 'Primary key [filled by: sys]';
 comment on column public.business_units.code is 'agency, studio, ai_studio, tech, shared, management [filled by: admin]';
-comment on column public.business_units.name is 'Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management [filled by: admin]';
+comment on column public.business_units.name is 'Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management [filled by: admin]';
 comment on column public.business_units.tagline is 'e.g. Discover. Market. Grow. [filled by: admin]';
 comment on column public.business_units.head_person_id is 'Business-unit head where one exists (Digital Marketing Head for Agency) [filled by: founder, bh]';
 comment on column public.business_units.active is 'Hidden from pickers when false [filled by: admin]';
@@ -852,6 +859,41 @@ comment on column public.monthly_deliverables.created_by is 'Creator [filled by:
 comment on column public.monthly_deliverables.updated_at is 'Last change [filled by: sys]';
 comment on column public.monthly_deliverables.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.service_pitches (
+  id uuid default gen_random_uuid() primary key,
+  brand_id uuid not null,
+  department_id uuid not null,
+  service_id uuid,
+  pitched_by uuid not null,
+  pitched_on date default current_date not null,
+  outcome public.pitch_outcome default 'waiting' not null,
+  outcome_by uuid,
+  outcome_at timestamptz,
+  note text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.service_pitches enable row level security;
+comment on table public.service_pitches is 'Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).';
+comment on column public.service_pitches.id is 'Primary key [filled by: sys]';
+comment on column public.service_pitches.brand_id is 'Brand it was offered to [filled by: sales_head, am]';
+comment on column public.service_pitches.department_id is 'Team that would do the work: one column of the matrix [filled by: sales_head, am]';
+comment on column public.service_pitches.service_id is 'The one service offered, of that team; empty = its work in general [filled by: sales_head, am]';
+comment on column public.service_pitches.pitched_by is 'Who offered it: whoever logs it [filled by: sys]';
+comment on column public.service_pitches.pitched_on is 'Day it was offered; not after today [filled by: sales_head, am]';
+comment on column public.service_pitches.outcome is 'waiting, accepted, declined, cancelled [filled by: sales_head, am]';
+comment on column public.service_pitches.outcome_by is 'Who set the outcome [filled by: sys]';
+comment on column public.service_pitches.outcome_at is 'When [filled by: sys]';
+comment on column public.service_pitches.note is 'What was offered or answered [filled by: sales_head, am]';
+comment on column public.service_pitches.created_at is 'Created [filled by: sys]';
+comment on column public.service_pitches.created_by is 'Creator [filled by: sys]';
+comment on column public.service_pitches.updated_at is 'Last change [filled by: sys]';
+comment on column public.service_pitches.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.service_pitches (brand_id, service_id) where outcome = 'waiting' and service_id is not null;
+create unique index on public.service_pitches (brand_id, department_id) where outcome = 'waiting' and service_id is null;
+
 create table public.opportunities (
   id uuid default gen_random_uuid() primary key,
   code text not null unique,
@@ -1490,6 +1532,9 @@ create table public.task_templates (
   service_id uuid,
   items jsonb not null,
   recurrence text,
+  gives_to public.recurring_receiver default 'lead' not null,
+  person_id uuid,
+  for_role public.app_role,
   brand_id uuid,
   instructions text,
   due_time time,
@@ -1508,6 +1553,9 @@ comment on column public.task_templates.department_id is 'Department [filled by:
 comment on column public.task_templates.service_id is 'Service [filled by: tl]';
 comment on column public.task_templates.items is '[{title, effort, offset_days, reviewer_role}] [filled by: tl]';
 comment on column public.task_templates.recurrence is 'RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 [filled by: tl]';
+comment on column public.task_templates.gives_to is 'Who gets the tasks: lead, person, role or brand_managers [filled by: tl]';
+comment on column public.task_templates.person_id is 'With person: who; somebody of the department when there is one [filled by: tl]';
+comment on column public.task_templates.for_role is 'With role: everybody who has it, in the department when there is one [filled by: tl]';
 comment on column public.task_templates.brand_id is 'Client the tasks are for; one the writer may use [filled by: tl]';
 comment on column public.task_templates.instructions is 'What to do; every task it makes gets a copy [filled by: tl]';
 comment on column public.task_templates.due_time is 'Time of day the tasks are due, in India; empty is the end of the working day [filled by: tl]';
@@ -1573,6 +1621,8 @@ create table public.handoffs (
   notes_complete boolean default false,
   decline_reason text,
   studio_item_id uuid,
+  ad_creative_id uuid,
+  not_needed boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1593,10 +1643,13 @@ comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
 comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
 comment on column public.handoffs.studio_item_id is 'Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) [filled by: tl, emp]';
+comment on column public.handoffs.ad_creative_id is 'Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) [filled by: tl, emp]';
+comment on column public.handoffs.not_needed is 'Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02) [filled by: sys]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';
 comment on column public.handoffs.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.handoffs (ad_creative_id) where status in ('requested', 'accepted');
 
 create table public.reviews (
   id uuid default gen_random_uuid() primary key,
@@ -2896,7 +2949,7 @@ comment on column public.client_report_deliveries.attempts is 'Tries so far [fil
 comment on column public.client_report_deliveries.next_at is 'Earliest next look, or until when the run that is sending holds it [filled by: sys]';
 comment on column public.client_report_deliveries.address_key is 'SHA-256 of the address or number it goes to, so that one address gets a report once [filled by: sys]';
 comment on column public.client_report_deliveries.detail is 'Why it was skipped or failed; a short code, never personal data [filled by: sys]';
-comment on column public.client_report_deliveries.provider is 'The service that took it: gmail, resend or whatsapp_cloud [filled by: sys]';
+comment on column public.client_report_deliveries.provider is 'The service that took it: brevo, gmail, resend or whatsapp_cloud [filled by: sys]';
 comment on column public.client_report_deliveries.message_key is 'SHA-256 of WhatsApp''s message id (the id itself holds the number), to match its delivery status [filled by: sys]';
 comment on column public.client_report_deliveries.sent_at is 'Handed to the service [filled by: sys]';
 comment on column public.client_report_deliveries.delivered_at is 'WhatsApp says it arrived [filled by: sys]';
@@ -2956,7 +3009,11 @@ create table public.kpi_definitions (
   direction text not null,
   cadence public.period_type not null,
   weight numeric(5,2),
-  active boolean default false
+  active boolean default false,
+  evidence text,
+  cadence_text text,
+  sort int,
+  retired boolean default false not null
 );
 alter table public.kpi_definitions enable row level security;
 comment on table public.kpi_definitions is 'KPI catalogue (generated from spec/kpis.json; changes are audited).';
@@ -2970,6 +3027,10 @@ comment on column public.kpi_definitions.direction is 'up or down is better [fil
 comment on column public.kpi_definitions.cadence is 'Review cadence [filled by: sys]';
 comment on column public.kpi_definitions.weight is 'Weight in the role scorecard (to confirm) [filled by: founder, bh]';
 comment on column public.kpi_definitions.active is 'Activated after target and baseline are set [filled by: founder, bh]';
+comment on column public.kpi_definitions.evidence is 'Where the evidence comes from, in plain words [filled by: sys]';
+comment on column public.kpi_definitions.cadence_text is 'How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in [filled by: sys]';
+comment on column public.kpi_definitions.sort is 'Place on the scorecard [filled by: sys]';
+comment on column public.kpi_definitions.retired is 'On no scorecard any more; its old numbers stay [filled by: sys]';
 
 create table public.kpi_targets (
   id uuid default gen_random_uuid() primary key,
@@ -3863,6 +3924,88 @@ comment on column public.message_reactions.person_id is 'Who [filled by: sys]';
 comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes; none when it was taken back [filled by: emp]';
 comment on column public.message_reactions.thread_id is 'The remark of the message: an open chat listens by it [filled by: sys]';
 
+create table public.chats (
+  id uuid default gen_random_uuid() primary key,
+  kind public.chat_kind not null,
+  name text,
+  direct_key text unique,
+  last_message_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.chats enable row level security;
+comment on table public.chats is 'A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.';
+comment on column public.chats.id is 'Primary key [filled by: sys]';
+comment on column public.chats.kind is 'direct or group [filled by: emp]';
+comment on column public.chats.name is 'Name of a group, 1 to 80 characters; empty for a direct chat [filled by: emp]';
+comment on column public.chats.direct_key is 'The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group [filled by: sys]';
+comment on column public.chats.last_message_at is 'Sorting [filled by: sys]';
+comment on column public.chats.created_at is 'Created [filled by: sys]';
+comment on column public.chats.created_by is 'Creator [filled by: sys]';
+comment on column public.chats.updated_at is 'Last change [filled by: sys]';
+comment on column public.chats.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.chat_members (
+  chat_id uuid not null,
+  person_id uuid not null,
+  role public.chat_role default 'member' not null,
+  joined_at timestamptz default now() not null,
+  left_at timestamptz,
+  last_read_at timestamptz,
+  muted boolean default false not null,
+  primary key (chat_id, person_id)
+);
+alter table public.chat_members enable row level security;
+comment on table public.chat_members is 'Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.';
+comment on column public.chat_members.chat_id is 'Chat [filled by: sys]';
+comment on column public.chat_members.person_id is 'Person [filled by: emp]';
+comment on column public.chat_members.role is 'owner or member [filled by: sys]';
+comment on column public.chat_members.joined_at is 'When they came in, the last time; the longest in the group follows an owner who leaves [filled by: sys]';
+comment on column public.chat_members.left_at is 'When they left or were removed; from then on they read nothing of it [filled by: sys]';
+comment on column public.chat_members.last_read_at is 'Unread counts [filled by: sys]';
+comment on column public.chat_members.muted is 'Told only when somebody mentions them [filled by: emp]';
+
+create table public.chat_messages (
+  id uuid default gen_random_uuid() primary key,
+  chat_id uuid not null,
+  author_id uuid not null,
+  body text not null,
+  mentions uuid[],
+  attachments jsonb,
+  reply_to_id uuid,
+  kind public.message_kind default 'message' not null,
+  system_event text,
+  edited_at timestamptz,
+  original_body text,
+  removed_at timestamptz,
+  removed_content jsonb,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.chat_messages enable row level security;
+comment on table public.chat_messages is 'Messages in a chat. Edits keep the original; removal leaves a marker.';
+comment on column public.chat_messages.id is 'Primary key [filled by: sys]';
+comment on column public.chat_messages.chat_id is 'Chat [filled by: sys]';
+comment on column public.chat_messages.author_id is 'Author [filled by: sys]';
+comment on column public.chat_messages.body is 'Text (plain text with @mentions and links) [filled by: emp]';
+comment on column public.chat_messages.mentions is 'Mentioned people, all of them in the chat [filled by: sys]';
+comment on column public.chat_messages.attachments is '[{name, url}] links or storage paths [filled by: emp]';
+comment on column public.chat_messages.reply_to_id is 'The message it answers, in the same chat [filled by: emp]';
+comment on column public.chat_messages.kind is 'message or system (who came, left, renamed) [filled by: sys]';
+comment on column public.chat_messages.system_event is 'created, renamed, added, removed, left, owner [filled by: sys]';
+comment on column public.chat_messages.edited_at is 'Last edit [filled by: sys]';
+comment on column public.chat_messages.original_body is 'Body before the first edit; everyone in the chat can look at it [filled by: sys]';
+comment on column public.chat_messages.removed_at is 'Soft removal [filled by: sys]';
+comment on column public.chat_messages.removed_content is 'What a removed message said: {body, original_body, attachments}. Nobody signed in reads it [filled by: sys]';
+comment on column public.chat_messages.created_at is 'Created [filled by: sys]';
+comment on column public.chat_messages.created_by is 'Creator [filled by: sys]';
+comment on column public.chat_messages.updated_at is 'Last change [filled by: sys]';
+comment on column public.chat_messages.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.notifications (
   id uuid default gen_random_uuid() primary key,
   recipient_id uuid not null,
@@ -4313,6 +4456,173 @@ comment on column public.imports.created_by is 'Creator [filled by: sys]';
 comment on column public.imports.updated_at is 'Last change [filled by: sys]';
 comment on column public.imports.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.sheet_files (
+  id uuid default gen_random_uuid() primary key,
+  file_id text not null unique,
+  title text,
+  status public.sheet_file_status default 'looking' not null,
+  connected_by uuid not null,
+  error text,
+  fails int default 0 not null,
+  last_ok_at timestamptz,
+  last_change_at timestamptz,
+  next_look_at timestamptz default now() not null,
+  touched_at timestamptz,
+  busy_until timestamptz,
+  run_id uuid,
+  share_note text,
+  share_warning text,
+  prepare text[],
+  shared jsonb,
+  channel_id uuid,
+  channel_until timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.sheet_files enable row level security;
+comment on table public.sheet_files is 'Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.';
+comment on column public.sheet_files.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_files.file_id is 'Google''s id of the file, from its link [filled by: sys]';
+comment on column public.sheet_files.title is 'Its name in Google Drive [filled by: sys]';
+comment on column public.sheet_files.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_files.connected_by is 'Who pasted the link [filled by: sys]';
+comment on column public.sheet_files.error is 'Why it cannot be read, a short code (never a provider''s text) [filled by: sys]';
+comment on column public.sheet_files.fails is 'Failed reads in a row [filled by: sys]';
+comment on column public.sheet_files.last_ok_at is 'Last good look [filled by: sys]';
+comment on column public.sheet_files.last_change_at is 'Last look that found something new; it is looked at more often for a while after [filled by: sys]';
+comment on column public.sheet_files.next_look_at is 'When it is read again at the latest [filled by: sys]';
+comment on column public.sheet_files.touched_at is 'When Google last said that it changed [filled by: sys]';
+comment on column public.sheet_files.busy_until is 'A run is reading it, until then at the latest [filled by: sys]';
+comment on column public.sheet_files.run_id is 'That run; one that lost its turn writes nothing [filled by: sys]';
+comment on column public.sheet_files.share_note is 'Who can write in it, in words, as Google says it [filled by: sys]';
+comment on column public.sheet_files.share_warning is 'Whoever can open it reads more there than in the panel: which tabs, and who [filled by: sys]';
+comment on column public.sheet_files.prepare is 'Kinds whose tabs are still to be made in it [filled by: sys]';
+comment on column public.sheet_files.shared is 'Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_files.channel_id is 'Google''s notice channel for it [filled by: sys]';
+comment on column public.sheet_files.channel_until is 'When that channel ends; a new one is made before [filled by: sys]';
+comment on column public.sheet_files.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_files.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_files.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_files.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.sheet_tabs (
+  id uuid default gen_random_uuid() primary key,
+  file_id uuid not null,
+  gid bigint not null,
+  title text not null,
+  kind text,
+  department_id uuid,
+  person_id uuid,
+  person_role public.app_role,
+  status public.sheet_tab_status default 'found' not null,
+  stopped_for text,
+  header text[],
+  notes jsonb,
+  preview jsonb,
+  rows_total int default 0 not null,
+  content_hash text,
+  started_at timestamptz,
+  leaders jsonb,
+  tried_at timestamptz,
+  saved_at timestamptz,
+  laid_out boolean default false not null,
+  lists_hash text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (file_id, gid)
+);
+alter table public.sheet_tabs enable row level security;
+comment on table public.sheet_tabs is 'One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.';
+comment on column public.sheet_tabs.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_tabs.file_id is 'File [filled by: sys]';
+comment on column public.sheet_tabs.gid is 'Google''s number of the tab; it stays when the tab is renamed or moved [filled by: sys]';
+comment on column public.sheet_tabs.title is 'Its name [filled by: sys]';
+comment on column public.sheet_tabs.kind is 'What its rows are: a kind of private.sheet_kinds() [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.department_id is 'Team; used when a new row leaves department_code empty [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.person_id is 'Whose rights it has [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.person_role is 'Their role when they pressed Take over; another role stops the tab [filled by: sys]';
+comment on column public.sheet_tabs.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_tabs.stopped_for is 'Why it stopped, in plain words [filled by: sys]';
+comment on column public.sheet_tabs.header is 'Its first row as last read [filled by: sys]';
+comment on column public.sheet_tabs.notes is 'What was recognised in the header: {used, unused, missing, problem} [filled by: sys]';
+comment on column public.sheet_tabs.preview is 'The first rows as checked before the take-over: {rows, ok, problems} [filled by: sys]';
+comment on column public.sheet_tabs.rows_total is 'Rows with something in them at the last read [filled by: sys]';
+comment on column public.sheet_tabs.content_hash is 'SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_tabs.started_at is 'When Take over was pressed [filled by: sys]';
+comment on column public.sheet_tabs.leaders is 'The people with a leading role that were named and confirmed with it: [{row, email, name, role}] [filled by: sys]';
+comment on column public.sheet_tabs.tried_at is 'When the waiting and refused rows were last tried [filled by: sys]';
+comment on column public.sheet_tabs.saved_at is 'Last time a row of it was saved [filled by: sys]';
+comment on column public.sheet_tabs.laid_out is 'The state and id columns are in the sheet [filled by: sys]';
+comment on column public.sheet_tabs.lists_hash is 'Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added [filled by: sys]';
+comment on column public.sheet_tabs.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_tabs.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_tabs.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_tabs.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.sheet_rows (
+  id uuid default gen_random_uuid() primary key,
+  tab_id uuid not null,
+  row_key text not null,
+  row_no int,
+  record_id uuid,
+  status public.sheet_row_status default 'incomplete' not null,
+  message text,
+  since timestamptz,
+  saved_at timestamptz,
+  cells jsonb,
+  seen jsonb,
+  seen_hash text,
+  panel jsonb,
+  panel_at timestamptz,
+  owed jsonb,
+  gone_at timestamptz,
+  held boolean default false not null,
+  same_as uuid,
+  answer text,
+  not_same uuid[],
+  held_text jsonb,
+  choices jsonb,
+  from_start boolean default false not null,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (tab_id, row_key)
+);
+alter table public.sheet_rows enable row level security;
+comment on table public.sheet_rows is 'Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.';
+comment on column public.sheet_rows.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_rows.tab_id is 'Tab [filled by: sys]';
+comment on column public.sheet_rows.row_key is 'The id in the hidden column. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.row_no is 'Row number at the last read [filled by: sys]';
+comment on column public.sheet_rows.record_id is 'The record [filled by: sys]';
+comment on column public.sheet_rows.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_rows.message is 'What is wrong, or what was kept, in plain words; the same as in the sheet [filled by: sys]';
+comment on column public.sheet_rows.since is 'When it was first refused or began to wait [filled by: sys]';
+comment on column public.sheet_rows.saved_at is 'Last saved [filled by: sys]';
+comment on column public.sheet_rows.cells is 'The cells as sheet and panel last agreed, by heading. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.seen is 'The cells as last read. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.seen_hash is 'Hash of the row as last read. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.panel is 'The record''s values as they last agreed, by column. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
+comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.held is 'Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right [filled by: sys]';
+comment on column public.sheet_rows.same_as is 'A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one [filled by: sys]';
+comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
+comment on column public.sheet_rows.not_same is 'Records of which somebody said that this row is not one [filled by: sys]';
+comment on column public.sheet_rows.held_text is 'What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.choices is 'The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer [filled by: sys]';
+comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
+comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_rows.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_rows.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.settings (
   key text primary key,
   value jsonb not null,
@@ -4362,7 +4672,8 @@ create table public.audit_log (
   record_id uuid,
   before jsonb,
   after jsonb,
-  ip inet
+  ip inet,
+  source text
 );
 alter table public.audit_log enable row level security;
 comment on table public.audit_log is 'Every change: who, what, before and after. Append-only.';
@@ -4376,6 +4687,7 @@ comment on column public.audit_log.record_id is 'Record [filled by: sys]';
 comment on column public.audit_log.before is 'Before (restricted fields masked) [filled by: sys]';
 comment on column public.audit_log.after is 'After (restricted fields masked) [filled by: sys]';
 comment on column public.audit_log.ip is 'Address [filled by: sys]';
+comment on column public.audit_log.source is 'Where it was changed when not in the panel: the Google Sheet and its tab (Q-49) [filled by: sys]';
 
 -- Foreign keys (added after all tables so order does not matter)
 alter table public.business_units add foreign key (head_person_id) references public.people(id);
@@ -4468,6 +4780,13 @@ alter table public.monthly_deliverables add foreign key (sow_item_id) references
 alter table public.monthly_deliverables add foreign key (corrected_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (created_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (updated_by) references public.people(id);
+alter table public.service_pitches add foreign key (brand_id) references public.brands(id);
+alter table public.service_pitches add foreign key (department_id) references public.departments(id);
+alter table public.service_pitches add foreign key (service_id) references public.services(id);
+alter table public.service_pitches add foreign key (pitched_by) references public.people(id);
+alter table public.service_pitches add foreign key (outcome_by) references public.people(id);
+alter table public.service_pitches add foreign key (created_by) references public.people(id);
+alter table public.service_pitches add foreign key (updated_by) references public.people(id);
 alter table public.opportunities add foreign key (sector_id) references public.sectors(id);
 alter table public.opportunities add foreign key (owner_id) references public.people(id);
 alter table public.opportunities add foreign key (account_manager_id) references public.people(id);
@@ -4554,6 +4873,7 @@ alter table public.task_events add foreign key (created_by) references public.pe
 alter table public.task_events add foreign key (updated_by) references public.people(id);
 alter table public.task_templates add foreign key (department_id) references public.departments(id);
 alter table public.task_templates add foreign key (service_id) references public.services(id);
+alter table public.task_templates add foreign key (person_id) references public.people(id);
 alter table public.task_templates add foreign key (brand_id) references public.brands(id);
 alter table public.task_templates add foreign key (created_by) references public.people(id);
 alter table public.task_templates add foreign key (updated_by) references public.people(id);
@@ -4572,6 +4892,7 @@ alter table public.handoffs add foreign key (brand_id) references public.brands(
 alter table public.handoffs add foreign key (requested_by) references public.people(id);
 alter table public.handoffs add foreign key (accepted_by) references public.people(id);
 alter table public.handoffs add foreign key (studio_item_id) references public.studio_items(id);
+alter table public.handoffs add foreign key (ad_creative_id) references public.ad_creatives(id);
 alter table public.handoffs add foreign key (created_by) references public.people(id);
 alter table public.handoffs add foreign key (updated_by) references public.people(id);
 alter table public.reviews add foreign key (reviewer_id) references public.people(id);
@@ -4829,6 +5150,15 @@ alter table public.thread_participants add foreign key (person_id) references pu
 alter table public.message_reactions add foreign key (message_id) references public.thread_messages(id);
 alter table public.message_reactions add foreign key (person_id) references public.people(id);
 alter table public.message_reactions add foreign key (thread_id) references public.threads(id);
+alter table public.chats add foreign key (created_by) references public.people(id);
+alter table public.chats add foreign key (updated_by) references public.people(id);
+alter table public.chat_members add foreign key (chat_id) references public.chats(id);
+alter table public.chat_members add foreign key (person_id) references public.people(id);
+alter table public.chat_messages add foreign key (chat_id) references public.chats(id);
+alter table public.chat_messages add foreign key (author_id) references public.people(id);
+alter table public.chat_messages add foreign key (reply_to_id) references public.chat_messages(id);
+alter table public.chat_messages add foreign key (created_by) references public.people(id);
+alter table public.chat_messages add foreign key (updated_by) references public.people(id);
 alter table public.notifications add foreign key (recipient_id) references public.people(id);
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
@@ -4870,6 +5200,17 @@ alter table public.sync_runs add foreign key (created_by) references public.peop
 alter table public.sync_runs add foreign key (updated_by) references public.people(id);
 alter table public.imports add foreign key (created_by) references public.people(id);
 alter table public.imports add foreign key (updated_by) references public.people(id);
+alter table public.sheet_files add foreign key (connected_by) references public.people(id);
+alter table public.sheet_files add foreign key (created_by) references public.people(id);
+alter table public.sheet_files add foreign key (updated_by) references public.people(id);
+alter table public.sheet_tabs add foreign key (file_id) references public.sheet_files(id);
+alter table public.sheet_tabs add foreign key (department_id) references public.departments(id);
+alter table public.sheet_tabs add foreign key (person_id) references public.people(id);
+alter table public.sheet_tabs add foreign key (created_by) references public.people(id);
+alter table public.sheet_tabs add foreign key (updated_by) references public.people(id);
+alter table public.sheet_rows add foreign key (tab_id) references public.sheet_tabs(id);
+alter table public.sheet_rows add foreign key (created_by) references public.people(id);
+alter table public.sheet_rows add foreign key (updated_by) references public.people(id);
 alter table public.saved_views add foreign key (person_id) references public.people(id);
 alter table public.saved_views add foreign key (created_by) references public.people(id);
 alter table public.saved_views add foreign key (updated_by) references public.people(id);
@@ -4921,6 +5262,11 @@ create index on public.sow_items (owner_person_id);
 create index on public.monthly_deliverables (brand_id);
 create index on public.monthly_deliverables (sow_item_id);
 create index on public.monthly_deliverables (corrected_by);
+create index on public.service_pitches (brand_id);
+create index on public.service_pitches (department_id);
+create index on public.service_pitches (service_id);
+create index on public.service_pitches (pitched_by);
+create index on public.service_pitches (outcome_by);
 create index on public.opportunities (sector_id);
 create index on public.opportunities (owner_id);
 create index on public.opportunities (account_manager_id);
@@ -4977,6 +5323,7 @@ create index on public.task_events (task_id);
 create index on public.task_events (actor_id);
 create index on public.task_templates (department_id);
 create index on public.task_templates (service_id);
+create index on public.task_templates (person_id);
 create index on public.task_templates (brand_id);
 create index on public.blockers (task_id);
 create index on public.blockers (project_id);
@@ -4991,6 +5338,7 @@ create index on public.handoffs (brand_id);
 create index on public.handoffs (requested_by);
 create index on public.handoffs (accepted_by);
 create index on public.handoffs (studio_item_id);
+create index on public.handoffs (ad_creative_id);
 create index on public.reviews (reviewer_id);
 create index on public.daily_updates (person_id);
 create index on public.daily_update_items (daily_update_id);
@@ -5130,6 +5478,11 @@ create index on public.thread_participants (person_id);
 create index on public.message_reactions (message_id);
 create index on public.message_reactions (person_id);
 create index on public.message_reactions (thread_id);
+create index on public.chat_members (chat_id);
+create index on public.chat_members (person_id);
+create index on public.chat_messages (chat_id);
+create index on public.chat_messages (author_id);
+create index on public.chat_messages (reply_to_id);
 create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);
@@ -5152,5 +5505,10 @@ create index on public.access_requests (person_id);
 create index on public.access_requests (decider_id);
 create index on public.integration_connections (connected_by);
 create index on public.sync_runs (connection_id);
+create index on public.sheet_files (connected_by);
+create index on public.sheet_tabs (file_id);
+create index on public.sheet_tabs (department_id);
+create index on public.sheet_tabs (person_id);
+create index on public.sheet_rows (tab_id);
 create index on public.saved_views (person_id);
 create index on public.audit_log (actor_id);

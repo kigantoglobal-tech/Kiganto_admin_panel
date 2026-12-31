@@ -1,8 +1,10 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewAccountForm } from "../_components/forms";
 import { TEXT_LINK } from "../_components/tables";
@@ -25,13 +27,19 @@ export default async function NewAdAccountPage({
   ]);
   const wanted = one(params.brand);
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Link href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
-          Back to Ads
-        </Link>
-        <h1 className="text-2xl font-semibold">Add an ad account</h1>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <CancelLink
+            href="/agency/ads"
+            className={`w-fit text-sm ${TEXT_LINK}`}
+          >
+            Cancel
+          </CancelLink>
+        }
+        title="Add an ad account"
+        lede="A client's Meta or Google Ads account, by its number. The panel reads it once the client has shared it with Kiganto."
+      />
       {!may ? (
         <NoAccess>
           The Performance Ads team enters ad accounts, on the brands they work
@@ -40,12 +48,14 @@ export default async function NewAdAccountPage({
       ) : brands === null ? (
         <ErrorState description="The brands could not be loaded. Try again in a moment." />
       ) : (
-        <NewAccountForm
-          brands={brands}
-          brandId={brands.find((b) => b.id === wanted)?.id}
-          limits={me.role !== "employee"}
-        />
+        <Card>
+          <NewAccountForm
+            brands={brands}
+            brandId={brands.find((b) => b.id === wanted)?.id}
+            limits={me.role !== "employee"}
+          />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

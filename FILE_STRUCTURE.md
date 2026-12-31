@@ -37,6 +37,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── 09-ui-ux-spec.md
 │   ├── 10-phase-0-setup.md           what to install and create before P0, step by step
 │   ├── 12-production-setup.md        production: accounts, keys, first deploy, data, go-live checklist
+│   ├── 13-real-database-panel-on-this-pc.md  before the web host: the real database, the panel on one PC
 │   ├── runbook.md                    incidents, restores, data requests, replacing keys
 │   ├── training/                     one short page per role, and one for everyone (P5-T04)
 │   └── sources/                      blueprint, master script extracts (read-only)
@@ -45,7 +46,9 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── schema.json  kpis.json  alert_rules.json  notification_kinds.json   🔒
 │   └── schema.sql                    🔒 reference DDL copied into the first migration
 ├── templates/import/                 🔒 CSV headers + README (load order)
-├── prototype/index.html              clickable v7 prototype (reference only, never shipped)
+├── templates/sheets/                 🔒 five workbooks to upload to Google Drive (Kiganto-*.xlsx), headings of each tab + README (F28); words in spec/sheet_words.py
+├── templates/starter/                filled lists to start from: the regular work of every role (copy in web/public/starter)
+├── prototype/index.html              clickable prototype: the target for design and KPIs (never shipped)
 ├── orchestration/reports/            <task-id>-build.md and <task-id>-qa.md per round
 │
 ├── supabase/                         database, jobs, edge functions, tests
@@ -89,6 +92,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │       ├── rls/<role>.test.sql               14 role files (04 §7)
 │       ├── triggers/<module>.test.sql
 │       ├── threads/*.test.sql                N4-N10 database parts
+│       ├── chats/*.test.sql                  chats between people: who reads and writes one, nobody else
 │       ├── alerts/<rule>.test.sql            one per rule: raise, dedupe, escalate, clear
 │       └── kpis/<code>.test.sql              one per active KPI: known seed → known value
 │
@@ -112,28 +116,30 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── no-access/page.tsx
         │   └── (app)/                authenticated shell
         │       ├── layout.tsx        Sidebar, TopBar, BadgeProvider, PopoverProvider, MiniWindowDock, Realtime
-        │       ├── page.tsx          role home router → components/home/<Role>Home.tsx
+        │       ├── page.tsx          role home: title, figures → components/home/{WorkHome,AdminHome}.tsx
         │       ├── home/[tile]/      the records behind a number of the home (P4-T10)
+        │       ├── departments/      the departments of a scope, and their teams
         │       ├── inbox/  brands/[slug]/  sales/[code]/  tasks/[key]/  projects/[code]/
         │       ├── updates/weekly/  calendar/  agency/{content,ads,seo,influencers}/
-        │       ├── studio/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
+        │       ├── studio/  ai/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
         │       ├── hiring/  decisions/  handover/  settings/
         │       │   (people/_components/ holds JoinerSetupPanel, JoinersTable, SetupRequestCard; people/[id]/_components/ the performance reviews)
-        │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles}/
+        │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles,roles}/
         │           each route: page.tsx (server), _components/*.tsx, actions.ts, queries.ts
         ├── components/
         │   ├── ui/                   🔒-ish: shadcn generated; change via `pnpm dlx shadcn add`
-        │   ├── layout/               Sidebar, TopBar, MobileNav, CommandPalette
+        │   ├── layout/               Sidebar, TopBar, MobileNav, CommandPalette, NavMark, PageBar, Crumbs, SplitPage
         │   ├── threads/              ThreadBadge, RemarkWindow, RemarksList, KpiRemarkButton, Composer,
         │   │                         MentionPopover, BadgeProvider, PopoverProvider,
         │   │                         MiniWindowDock, useThread
-        │   ├── alerts/               AlertStrip, AlertPopover, AlertBadge
+        │   ├── alerts/               AlertStrip, AlertLine, PageAlerts, AlertPopover, AlertBadge
+        │   ├── chats/                chats between people (Q-51): ChatView, ChatDetails, PeopleDialog, data.ts, model.ts
         │   ├── notifications/        NotificationBell, InboxLayout, ConversationList,
         │   │                         ConversationDetails, Toasts, PushPrompt
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,
         │   │                         EmptyState, NoAccess, ErrorState, Money, When
         │   ├── forms/                PersonPicker, BrandPicker, ReasonPrompt, MoneyInput
-        │   └── home/                 one component per role home; tiles.ts: the words of every number, the sections of each role
+        │   └── home/                 WorkHome puts the blocks in order (UnitCards, RevenueChart, CrossSell, Blocks, DecisionCards, DepartmentTable, MoreForYou), BrandCard; data.ts reads; tiles.ts: the words of every number, the figures and sections of each role
         ├── lib/
         │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
         │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts,
@@ -153,7 +159,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 | Path | Rules |
 |---|---|
 | `spec/` | The only place where tables, columns, enums, KPIs, alert rules and notification kinds are defined. Any schema change: (1) edit `spec/spec.py`, (2) run `python spec/spec.py`, (3) add a **new** migration that makes the same change, (4) `supabase test db` must pass `00_spec_columns`. A migration without the spec edit fails CI, and so does a spec edit without the migration. |
-| `docs/*.generated.md`, `web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json`, `spec/*.json`, `spec/schema.sql`, `templates/import/`, `supabase/seed/reference.sql`, `supabase/tests/schema/` | Generated. Never edit by hand. CI regenerates them and fails on any diff (`git diff --exit-code`). |
+| `docs/*.generated.md`, `web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json`, `spec/*.json`, `spec/schema.sql`, `templates/import/`, `templates/sheets/`, `spec/*.sql`, `supabase/seed/reference.sql`, `supabase/tests/schema/` | Generated. Never edit by hand. CI regenerates them and fails on any diff (`git diff --exit-code`). |
 | `docs/` (hand-written) | Builders read, never write. Only the architect agent edits them, and only when a task says so or an answer in QUESTIONS.md changes the design. Each such change gets a LOG.md entry. |
 | `supabase/migrations/` | Append-only. Never edit or delete a migration that has been merged. File names come from `supabase migration new <name>`. Each file is one concern, re-runnable on a fresh database (`supabase db reset`). There is **no `drop table`, `truncate` or `delete from`** on business tables. Destructive changes need an architect decision recorded in LOG.md. |
 | `supabase/migrations/*_rls_*` | Every new table gets `enable row level security` and explicit select, insert and update policies in the same task. There are no delete policies. Policies call the `can_see_*` helpers and never use `auth.jwt() -> 'user_metadata'`. |
@@ -163,10 +169,10 @@ admin_panel/                          ← repository root (git init in P0-T02)
 | `supabase/tests/` | Written by the qa-tester. A builder may add tests but never weaken or delete one. A failing test is fixed in the code, not in the test, unless the architect records that the test was wrong. |
 | `web/src/lib/supabase/` | Only `createServerClient` and `createBrowserClient` with the anon or publishable key. **Never import a `service_role` key into `web/`**; CI greps for it and fails. |
 | `web/src/app/**/actions.ts` | Every Server Action: zod validation first, then the call as the user, then `revalidatePath`. No raw SQL. No permission logic that the database does not also enforce. |
-| `web/src/components/ui/` | Generated by shadcn. Customise through tokens in `globals.css`. A component's behaviour changes only through a wrapper in `components/data` or `components/forms`. |
+| `web/src/components/ui/` | Generated by shadcn. Customise through tokens in `globals.css`; its class strings (sizes, colours) may follow docs/09 §1. A component's behaviour changes only through a wrapper in `components/data` or `components/forms`. |
 | `web/src/types/database.ts` | Generated after every migration task. Never edited. |
 | `web/e2e/` | One spec per flow (F1-F26) as each is built, plus N1-N14. They use seeded test users through a staging-only test login, never real Google accounts. |
-| `prototype/` | Reference only; never imported or deployed. |
+| `prototype/` | The target for design and KPIs, below `QUESTIONS.md`, `docs/04` and the rules (docs/09). Never imported or deployed, never edited to match the panel. |
 | `.env*` | Never committed, never read by agents. `.env.example` lists the variable names only. |
 | `orchestration/reports/` | One build report and one QA report per task round. Reports state what was run and the actual output, including failures. |
 

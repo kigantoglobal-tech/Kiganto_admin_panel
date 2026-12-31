@@ -4,6 +4,7 @@ import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import type { StudioItem } from "../_lib/data";
@@ -60,14 +61,28 @@ function Card({
   return (
     <li
       data-studio-item={item.id}
-      className="bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
+      className="group/badge bg-card flex flex-col gap-1 rounded-lg border p-3 text-[13px]"
     >
-      <Link
-        href={`/studio/${item.id}`}
-        className="font-medium underline-offset-4 hover:underline"
-      >
-        {item.title}
-      </Link>
+      <span>
+        <Link
+          href={`/studio/${item.id}`}
+          className="font-medium underline-offset-4 hover:underline"
+        >
+          {item.title}
+        </Link>{" "}
+        <span className={BEHIND_TEXT}>
+          <ThreadBadge
+            recordType="studio_item"
+            recordId={item.id}
+            label={item.title}
+            startPageKey="studio"
+            goTo={`/studio/${item.id}`}
+            place="Kiganto Studio"
+            follows
+          />
+          <AlertBadge label={item.title} count={alert} />
+        </span>
+      </span>
       <span className="text-muted-foreground text-xs">
         {brandText(item.brand_id, item.brand?.name ?? null)} ·{" "}
         {item.category?.name ?? enumLabel("studio_type", item.type)}
@@ -77,20 +92,11 @@ function Card({
         <DueText item={item} today={today} />
       </span>
       <BriefText item={item} />
-      <span className="flex flex-wrap items-center gap-1">
-        <ThreadBadge
-          recordType="studio_item"
-          recordId={item.id}
-          label={item.title}
-          startPageKey="studio"
-          goTo={`/studio/${item.id}`}
-          place="Studio"
-        />
-        <AlertBadge label={item.title} count={alert} />
-      </span>
-      <span className="text-muted-foreground text-xs">
-        Updated by {item.updated_by_name ?? "someone not recorded"}
-      </span>
+      {item.updated_by_name ? (
+        <span className="text-muted-foreground text-xs">
+          Updated by {item.updated_by_name}
+        </span>
+      ) : null}
     </li>
   );
 }
@@ -117,7 +123,7 @@ export function StudioBoard({
           <section
             key={column}
             aria-label={`${label}, ${cards.length}`}
-            className="bg-muted/30 flex w-64 shrink-0 flex-col gap-2 rounded-xl p-2"
+            className="bg-surface-2 flex w-64 shrink-0 flex-col gap-2 rounded-xl border p-2.5"
           >
             <h2 className="text-muted-foreground px-1 text-xs font-semibold">
               {label} <span className="tabular-nums">{cards.length}</span>

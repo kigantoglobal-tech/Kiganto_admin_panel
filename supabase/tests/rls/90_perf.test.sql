@@ -129,7 +129,7 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
+  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,service_pitches,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
   'the reach sets are used by the select policies of brands, projects and tasks (02c), audit_log (P1-T04q round 2), and of the tables of P5 speed');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
@@ -139,15 +139,15 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
-  'the 16 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_checked_people,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_sales_handoffs,reach_service_contracts,reach_sows_by_line,reach_task_people,reach_work_departments,reach_work_units}'::text[],
+  'the 19 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover, 2 of Q-48, 1 of Q-50): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
   + (select count(*)::int from private.reach_delivery_brands()) + (select count(*)::int from private.reach_project_teams())
   + (select count(*)::int from private.reach_projects())
   + (select count(*)::int from private.reach_alert_posts()) + (select count(*)::int from private.covered_by_me('approvals')) + (select count(*)::int from private.reach_campaign_creators())
-  + (select count(*)::int from private.reach_home_departments()) + (select count(*)::int from private.reach_line_meetings())
+  + (select count(*)::int from private.reach_home_departments()) + (select count(*)::int from private.reach_sales_handoffs()) + (select count(*)::int from private.reach_line_meetings())
   + (select count(*)::int from private.reach_managed_brands()) + (select count(*)::int from private.reach_alerts_for_remarks())
   + (select count(*)::int from private.reach_service_contracts()) + (select count(*)::int from private.reach_sows_by_line())
   + (select count(*)::int from private.reach_scorecards()) + (select count(*)::int from private.reach_no_money_kpis())
@@ -750,8 +750,15 @@ select ok(
    from pg_proc p where p.oid = 'audit.ignored_columns()'::regprocedure)
   and (select array_agg(z.c order by z.c) from (select table_name || '.' || column_name c from audit.ignored_columns()) z)
       = array['alerts.last_seen_at', 'client_reports.data', 'client_reports.data_at', 'client_reports.summary', 'client_reports.updated_at',
-              'client_reports.updated_by', 'thread_participants.last_read_at']::text[],
-  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at and a draft client report (P3-T09)');
+              'client_reports.updated_by',
+              'sheet_files.busy_until', 'sheet_files.channel_id', 'sheet_files.channel_until', 'sheet_files.error', 'sheet_files.fails',
+              'sheet_files.last_change_at', 'sheet_files.last_ok_at', 'sheet_files.next_look_at', 'sheet_files.prepare', 'sheet_files.run_id',
+              'sheet_files.share_note', 'sheet_files.share_warning', 'sheet_files.shared', 'sheet_files.title', 'sheet_files.touched_at', 'sheet_files.updated_at',
+              'sheet_tabs.content_hash', 'sheet_tabs.header', 'sheet_tabs.laid_out', 'sheet_tabs.lists_hash', 'sheet_tabs.notes',
+              'sheet_tabs.preview', 'sheet_tabs.rows_total', 'sheet_tabs.saved_at', 'sheet_tabs.title', 'sheet_tabs.tried_at',
+              'sheet_tabs.updated_at',
+              'thread_participants.last_read_at']::text[],
+  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at a draft client report (P3-T09) and the looks at a Google Sheet (P5 sheets)');
 create temp table t90_tp on commit drop as
 select th.id thread_id from public.threads th where th.record_type = 'task' order by th.id limit 1;
 insert into public.thread_participants (thread_id, person_id, role)
@@ -870,7 +877,7 @@ select is_empty(
   ('public.can_see_brand_row(uuid, uuid)', 'f515c8749b102414d6aca92212e7c67c'),
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
-  ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
+  ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '250065c7de61d22e8b6e3c6df2e39a1c'),
   ('public.can_see_thread_record(text, uuid, text)', '07ca5ec5ade3880457ebd85d5b934685'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
@@ -883,6 +890,8 @@ select is_empty(
   ('private.me()', '86e862d6fdd892325b652eaebef89cf4'),
   ('private.reach_brands()', 'bf2062bba8dd647bf4ad134fc42368af'),
   ('private.reach_delivery_brands()', '6f601f724ef3a22dc026b660e320739b'),
+  ('private.reach_checked_people()', 'c00f34a020b28a63f2a14cf84d351bda'),
+  ('private.task_check_rule()', '9ce90e79abd71b20a0e3a76f2684ea2f'),
   ('private.reach_line_people()', '586d9a3e9d965529d3cc040c1c954775'),
   ('private.reach_project_teams()', 'c8b7e9aa67d067b7b799fbb384e4e462'),
   ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
@@ -893,16 +902,17 @@ select is_empty(
   ('private.works_for_clients(text)', 'e615d0ee01cbbc5a518a7471881ae4ee'),
   ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
   ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
-  ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
+  ('threads.person_sees(uuid, text, uuid, text)', '2072d691daf22786a07393e63fed3d10'),
   -- the copies (02d; department_holders, unit_holders and brand_reach_holders as 02e re-mirrors them after
   -- P1-T07's 07_write_grants, round 3)
   ('private.brand_reach_holders(uuid)', 'b09d4ad9a6893433d7c84589d75ebe4d'),
+  ('private.check_holders(uuid)', 'f7ee513e2622c31bbad72ea6389da327'),
   ('private.delivery_holders(uuid)', '291bda353824af878805d931e46aec39'),
   ('private.department_holders(uuid)', 'f8f637fd9e47ed29288f4716af224f92'),
   ('private.line_holders(uuid)', 'cd9e3035f5e0c081f5cc0ca2039b03c5'),
   ('private.project_holders(uuid, boolean)', 'b4f42e5f01964eddc9d4ef2b02437453'),
-  ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
-  ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
+  ('private.readable_record_ids(text, uuid[])', '2cc54a5cefbd8132c436c24ef9394259'),
+  ('private.readers_of(text, uuid, text)', 'd39d52fa7fe51234d03530880c3ec41d'),
   ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
   ('private.unit_holders(uuid, public.app_role[])', '9ea2475bcc4e81125a088214cb3a4fb4'),
   ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
@@ -915,7 +925,7 @@ select is_empty(
      where h.h is distinct from v.h
      union all
      select v.t || '_select: md5 now ' || coalesce(md5(p.qual), 'missing') || ', pinned ' || v.h
-     from (values ('tasks', '6bc50d277256ee1a109b787d5e5ef826'), ('brands', 'f09720e74b9b116d35b8c87fdc46a72b'),
+     from (values ('tasks', 'f8437aada525201af64aaeb86826bcce'), ('brands', 'f09720e74b9b116d35b8c87fdc46a72b'),
                   ('projects', '1d3ce34c5c2ef0007fc0506594898f57')) v (t, h)
      left join pg_policies p on p.schemaname = 'public' and p.tablename = v.t and p.policyname = v.t || '_select'
      where md5(p.qual) is distinct from v.h $$,

@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JoinerSheet, PanelOptions } from "./JoinerSetupPanel.data";
 import {
   blockingChecks,
+  checklistOf,
   defaultsFor,
   domainOk,
+  dueText,
   emptyForm,
   isDirectRole,
   formFromRow,
@@ -24,6 +26,7 @@ import {
   PRIVATE_KEYS,
   requestKindsFor,
   rowFromForm,
+  scorecardOf,
   suggestDisplayName,
 } from "./JoinerSetupPanel.schema";
 import {
@@ -39,21 +42,29 @@ const checkJoinerEmail = vi.fn();
 const createJoiner = vi.fn();
 const cancelJoiner = vi.fn();
 const tickJoinerItem = vi.fn();
+const readJoinerSheet = vi.fn();
 vi.mock("./JoinerSetupPanel.actions", () => ({
   saveJoinerDraft: (input: unknown) => saveJoinerDraft(input),
   checkJoinerEmail: (input: unknown) => checkJoinerEmail(input),
   createJoiner: (input: unknown) => createJoiner(input),
   cancelJoiner: (input: unknown) => cancelJoiner(input),
   tickJoinerItem: (input: unknown) => tickJoinerItem(input),
+  readJoinerSheet: (input: unknown) => readJoinerSheet(input),
   saveJoinerPrivate: (input: unknown) => saveJoinerPrivate(input),
   loadJoinerPrivateStatus: (input: unknown) => loadJoinerPrivateStatus(input),
 }));
 const replace = vi.fn();
 const refresh = vi.fn();
 const push = vi.fn();
+// One object for every render, as Next.js has it.
+const router = { replace, refresh, push };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, refresh, push }),
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams("joiner=x"),
+  unstable_rethrow: () => {},
+  unstable_isUnrecognizedActionError: () => false,
 }));
+vi.mock("@/lib/connection", () => ({ checkSession: async () => "ok" }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: () => null,
 }));
@@ -65,7 +76,13 @@ const DEPT = "c1000000-0000-4000-8000-000000000001";
 const OPTIONS: PanelOptions = {
   units: [{ id: UNIT, name: "Agency", head_person_id: "p3" }],
   departments: [
-    { id: DEPT, name: "Social media", unit_id: UNIT, lead_person_id: "p9" },
+    {
+      id: DEPT,
+      code: "social_media",
+      name: "Social media",
+      unit_id: UNIT,
+      lead_person_id: "p9",
+    },
   ],
   people: [
     {
@@ -91,11 +108,46 @@ const OPTIONS: PanelOptions = {
       role: "team_lead",
       capacity_points_per_week: 12,
       daily_update_required: true,
+      kpi_codes: ["TL-01"],
+      items: [
+        { item: "Laptop ready", owner: "portal_admin", days: 0 },
+        { item: "First tasks set", owner: "manager", days: 2 },
+      ],
+      steps: ["Check your profile"],
     },
     {
       role: "employee",
       capacity_points_per_week: 24,
       daily_update_required: true,
+      kpi_codes: ["EMP-01"],
+      items: [],
+      steps: [],
+    },
+  ],
+  kpis: [
+    {
+      code: "TL-01",
+      name: "Tasks on time",
+      role: "team_lead",
+      department_code: null,
+    },
+    {
+      code: "SOC-01",
+      name: "Posts on schedule",
+      role: "team_lead",
+      department_code: "social_media",
+    },
+    {
+      code: "ADS-01",
+      name: "Accounts within cap",
+      role: "team_lead",
+      department_code: "performance_ads",
+    },
+    {
+      code: "EMP-01",
+      name: "First pass",
+      role: "employee",
+      department_code: null,
     },
   ],
 };
@@ -162,6 +214,7 @@ beforeEach(() => {
     createJoiner,
     cancelJoiner,
     tickJoinerItem,
+    readJoinerSheet,
     saveJoinerPrivate,
     loadJoinerPrivateStatus,
     replace,
@@ -340,6 +393,53 @@ describe("the joiner form schema (security M1)", () => {
   });
 });
 
+describe("the preview of what Create makes", () => {
+  it("the scorecard: the role's, a Team Lead's also those of their department", () => {
+    const lead = { role: "team_lead" as const, department_id: DEPT };
+    expect(scorecardOf(lead, OPTIONS)).toEqual([
+      "Tasks on time",
+      "Posts on schedule",
+    ]);
+    expect(scorecardOf({ ...lead, department_id: "" }, OPTIONS)).toEqual([
+      "Tasks on time",
+    ]);
+    expect(
+      scorecardOf({ role: "employee", department_id: DEPT }, OPTIONS),
+    ).toEqual(["First pass"]);
+    // Not read is not "none" (G-10).
+    expect(scorecardOf(lead, { ...OPTIONS, kpis: null })).toBeNull();
+    expect(scorecardOf(lead, { ...OPTIONS, roleProfiles: [] })).toBeNull();
+  });
+
+  it("the checklist: the role's items, one for each tool, and the Google account once", () => {
+    const form = { role: "team_lead" as const, tools: ["laptop"] };
+    expect(checklistOf(form, OPTIONS)?.map((l) => l.item)).toEqual([
+      "Laptop ready",
+      "First tasks set",
+      "Access: Laptop",
+      "Confirm the Google Workspace account exists (IT asked)",
+    ]);
+    const known = OPTIONS.roleProfiles.map((p) => ({
+      ...p,
+      items: [
+        { item: "Google Workspace account created", owner: "hr", days: 0 },
+      ],
+    }));
+    expect(
+      checklistOf(form, { ...OPTIONS, roleProfiles: known })?.map(
+        (l) => l.item,
+      ),
+    ).toEqual(["Google Workspace account created", "Access: Laptop"]);
+    expect(checklistOf(form, { ...OPTIONS, roleProfiles: [] })).toBeNull();
+    expect([0, 1, 2, -1].map(dueText)).toEqual([
+      "Joining day",
+      "1 working day after",
+      "2 working days after",
+      "1 working day before",
+    ]);
+  });
+});
+
 describe("suggestedManager", () => {
   it("suggests the department lead for an employee, the unit head for a Team Lead", () => {
     expect(
@@ -389,6 +489,8 @@ describe("JoinerSetupPanel", () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
     expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
+    // The list behind the panel shows the new sheet.
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
     expect(
@@ -422,7 +524,7 @@ describe("JoinerSetupPanel", () => {
         closeHref="/people"
       />,
     );
-    const create = screen.getByRole("button", { name: "Create" });
+    const create = screen.getByRole("button", { name: "Create New" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Fix 1 check first")).toBeTruthy();
     expect(screen.getByText(/Pick a manager/)).toBeTruthy();
@@ -457,7 +559,7 @@ describe("JoinerSetupPanel", () => {
       target: { value: "+91 00000 11111" },
     });
     fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
-    const create = screen.getByRole("button", { name: "Create" });
+    const create = screen.getByRole("button", { name: "Create New" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Saving the draft…")).toBeTruthy();
     await act(async () => {
@@ -469,6 +571,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "+91 00000 11111",
@@ -485,6 +588,83 @@ describe("JoinerSetupPanel", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("the review names who owns what, and says who is told when", () => {
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheetWith(0)}
+        progress={null}
+        canEdit
+        privateDetails
+        closeHref="/people"
+      />,
+    );
+    const table = within(
+      screen.getByRole("table", { name: "Joiner checklist" }),
+    );
+    const row = table.getByText("First tasks set").closest("tr");
+    expect(row).toHaveTextContent("Head T.");
+    expect(row).toHaveTextContent("2 working days after");
+    expect(
+      within(screen.getByRole("list", { name: "KPI scorecard" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Tasks on time", "Posts on schedule"]);
+    // A Team Lead is approved first: nothing is said to happen on Create.
+    expect(
+      screen.getByText(
+        "Everything below happens when Bharat T. approves this sheet.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByText("On the approval").length).toBeGreaterThan(0);
+    expect(screen.queryByText("On Create")).toBeNull();
+  });
+
+  it("ticks a step only when nothing red is left in it; private details only once typed", () => {
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheetWith(1, "employee")}
+        progress={null}
+        canEdit
+        privateDetails
+        closeHref="/people"
+      />,
+    );
+    const steps = () =>
+      within(screen.getByRole("navigation", { name: "Joiner sheet steps" }))
+        .getAllByRole("button")
+        .map((b) => /, done$/.test(b.textContent ?? ""));
+    // Person is fine, Private is empty, Job lacks a manager.
+    expect(steps()).toEqual([true, false, false, true, true, true, false]);
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    fireEvent.change(screen.getByLabelText(/Personal phone/), {
+      target: { value: "+91 00000 11111" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
+    expect(steps()[1]).toBe(true);
+  });
+
+  it("Next and Back lead the focus to the title of the step", () => {
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={{ ...sheetWith(0, "employee"), step: 6 }}
+        progress={null}
+        canEdit
+        privateDetails
+        closeHref="/people"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Review" }),
+    ).toHaveFocus();
+    // The same place under the mouse: Create waits for the save, so a double click does not press it.
+    expect(screen.getByRole("button", { name: "Create New" })).toBeDisabled();
+  });
+
   it("shows HR's work only to HR", () => {
     render(
       <JoinerSetupPanel
@@ -497,7 +677,7 @@ describe("JoinerSetupPanel", () => {
       />,
     );
     expect(screen.getByText(/Only HR fills in joiner sheets/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create New" })).toBeNull();
   });
 
   it("shows a cancelled sheet with its reason", () => {
@@ -575,7 +755,7 @@ describe("JoinerSetupPanel", () => {
     expect(
       screen.getByText(/Create sends this sheet to Bharat T\. to approve/),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create New" })).toBeNull();
     // Panel only (P1-T25): seven steps, and the review names no Google Sheet.
     const steps = screen.getByRole("navigation", {
       name: "Joiner sheet steps",
@@ -596,6 +776,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "",
@@ -637,10 +818,11 @@ describe("JoinerSetupPanel", () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create New" }));
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "",
@@ -719,7 +901,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(saveJoinerDraft.mock.calls[0])).toContain("Pune");
-    expect(push).toHaveBeenCalledWith("/people", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/people", { scroll: false });
   });
 
   it("warns before typed private details are lost on close (QA D-2)", async () => {
@@ -742,7 +924,7 @@ describe("JoinerSetupPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
     });
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("takes step 5 from the role profile and keeps the lead request on their own department (QA L-1, L-2)", async () => {
@@ -753,7 +935,13 @@ describe("JoinerSetupPanel", () => {
           ...OPTIONS,
           departments: [
             ...OPTIONS.departments,
-            { id: DEPT2, name: "Seo", unit_id: UNIT, lead_person_id: null },
+            {
+              id: DEPT2,
+              code: "seo",
+              name: "Seo",
+              unit_id: UNIT,
+              lead_person_id: null,
+            },
           ],
         }}
         sheet={{
@@ -791,5 +979,136 @@ describe("JoinerSetupPanel", () => {
     expect(sent.form.requests).toEqual([
       { kind: "department_lead", scope_id: DEPT2 },
     ]);
+  });
+
+  const panel = (sheet: JoinerSheet | null) => (
+    <JoinerSetupPanel
+      options={OPTIONS}
+      sheet={sheet}
+      progress={null}
+      canEdit
+      privateDetails
+      closeHref="/people"
+    />
+  );
+  const typeLocation = async (value: string) => {
+    fireEvent.change(screen.getByLabelText(/^Location/), { target: { value } });
+    await act(async () => vi.advanceTimersByTime(AUTOSAVE_MS + 10));
+  };
+  const sent = (n: number) =>
+    saveJoinerDraft.mock.calls.at(n)?.[0] as Record<string, unknown>;
+
+  it("each save names the version of the one before, also after the page was read again", async () => {
+    vi.useFakeTimers();
+    const sheet = { ...sheetWith(0, "employee"), step: 1 };
+    const { rerender } = render(panel(sheet));
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: null,
+      savedAt: "2026-12-24T05:02:00.123456+00:00",
+    });
+    await typeLocation("Pune");
+    expect(sent(-1)).toMatchObject({ seen: sheet.updatedAt });
+    // Somebody else saved since: the refresh brings their version, not to this form.
+    rerender(panel({ ...sheet, updatedAt: "2026-12-24T06:00:00Z" }));
+    await typeLocation("Delhi");
+    expect(sent(-1)).toMatchObject({
+      seen: "2026-12-24T05:02:00.123456+00:00",
+    });
+    expect(sent(-1)).not.toHaveProperty("unsure");
+  });
+
+  it("a sheet changed meanwhile: says so, keeps what was typed, saves nothing until the new values are loaded", async () => {
+    vi.useFakeTimers();
+    const sheet = { ...sheetWith(0, "employee"), step: 1 };
+    render(panel(sheet));
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    fireEvent.change(screen.getByLabelText(/Personal phone/), {
+      target: { value: "+91 00000 11111" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^1 Person/ }));
+    saveJoinerDraft.mockResolvedValue({
+      ok: false,
+      conflict: true,
+      message: "Isha T. changed this sheet.",
+    });
+    await typeLocation("Pune");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Isha T. changed this sheet.",
+    );
+    const before = saveJoinerDraft.mock.calls.length;
+    await typeLocation("Pune office");
+    expect(saveJoinerDraft).toHaveBeenCalledTimes(before);
+    expect(screen.getByLabelText(/^Location/)).toHaveValue("Pune office");
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
+    expect(screen.getByRole("button", { name: "Create New" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^1 Person/ }));
+
+    readJoinerSheet.mockResolvedValue({
+      ok: true,
+      sheet: {
+        ...sheet,
+        updatedAt: "2026-12-24T06:00:00.111111+00:00",
+        form: { ...sheet.form, location: "Mumbai" },
+      },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load the new values" }),
+      );
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(/^Location/)).toHaveValue("Mumbai");
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: null,
+      savedAt: "2026-12-24T06:05:00.222222+00:00",
+    });
+    await typeLocation("Goa");
+    expect(sent(-1)).toMatchObject({
+      seen: "2026-12-24T06:00:00.111111+00:00",
+    });
+    // The private step was not part of it.
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    expect(screen.getByLabelText(/Personal phone/)).toHaveValue(
+      "+91 00000 11111",
+    );
+  });
+
+  it("a save without an answer is told to the next one, which may find its own change", async () => {
+    vi.useFakeTimers();
+    render(panel({ ...sheetWith(0, "employee"), step: 1 }));
+    saveJoinerDraft.mockRejectedValueOnce(new Error("offline"));
+    await typeLocation("Pune");
+    await typeLocation("Delhi");
+    expect(sent(-1)).toMatchObject({ unsure: true });
+    await typeLocation("Goa");
+    expect(sent(-1)).not.toHaveProperty("unsure");
+  });
+
+  it("cancels the version that is shown, and says when it is another one now", async () => {
+    render(panel({ ...sheetWith(0), status: "submitted", updatedAt: "v1" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel this joiner sheet" }),
+    );
+    fireEvent.change(screen.getByLabelText("Why is it cancelled?"), {
+      target: { value: "Offer withdrawn" },
+    });
+    cancelJoiner.mockResolvedValue({
+      ok: false,
+      conflict: true,
+      message: "Bharat T. created the person from this sheet.",
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel the sheet" }));
+    });
+    expect(cancelJoiner).toHaveBeenCalledWith({
+      id: SHEET_ID,
+      seen: "v1",
+      reason: "Offer withdrawn",
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/created the person/);
   });
 });

@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { LeadChoice, LeadPost, LeadScope } from "./leads";
 import type { Unit } from "./model";
 
@@ -11,8 +12,8 @@ export async function loadUnits(): Promise<Unit[] | null> {
   await requireMe();
   const supabase = await createClient();
   const [units, departments] = await Promise.all([
-    supabase.from("business_units").select("id, code, name").order("name"),
-    supabase.from("departments").select("id, name, unit_id").order("name"),
+    supabase.from("business_units").select("id, code, name").order("sort"),
+    supabase.from("departments").select("id, code, name, unit_id"),
   ]);
   if (units.error || departments.error || !units.data || !departments.data)
     return null;
@@ -20,8 +21,8 @@ export async function loadUnits(): Promise<Unit[] | null> {
     id: u.id,
     code: u.code,
     name: u.name,
-    departments: departments
-      .data!.filter((d) => d.unit_id === u.id)
+    departments: inMenuOrder(departments.data!)
+      .filter((d) => d.unit_id === u.id)
       .map((d) => ({ id: d.id, name: d.name })),
   }));
 }
@@ -47,6 +48,49 @@ export async function loadManagerChoices(
   return error || !data
     ? null
     : data.map((p) => ({ id: p.id, name: p.display_name || p.full_name }));
+}
+
+export interface NotSignedIn {
+  id: string;
+  name: string;
+  email: string;
+  role: AppRole;
+  joined_on: string | null;
+}
+
+/** People with a record who never signed in, whoever waits longest first. Who has left is not among them. */
+export async function loadNotSignedIn(): Promise<NotSignedIn[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("people")
+    .select("id, full_name, display_name, work_email, role, joined_on")
+    .is("first_sign_in_at", null)
+    .neq("employment_status", "exited")
+    .or(`exit_on.is.null,exit_on.gte.${istDateKey(new Date())}`)
+    .order("joined_on", { nullsFirst: false })
+    .order("full_name")
+    .limit(1000);
+  return error || !data
+    ? null
+    : data.map((p) => ({
+        id: p.id,
+        name: p.display_name || p.full_name,
+        email: p.work_email,
+        role: p.role,
+        joined_on: p.joined_on,
+      }));
+}
+
+/** The domains whose accounts may sign in. HR does not read them (RLS): then the list is empty. */
+export async function loadDomains(): Promise<string[]> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("allowed_email_domains")
+    .select("domain")
+    .order("domain");
+  return (data ?? []).map((row) => row.domain);
 }
 
 export interface Grant {

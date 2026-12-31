@@ -113,7 +113,7 @@ select is(array[pg_temp.listed('emp', true), pg_temp.listed('emp', false)], arra
   'after a change of role the last results stay, with the role they belong to; what is older does not');
 select is(pg_temp.listed('hr', true), 'FND-03 earlier founder -, FND-04 earlier founder hidden, OPS-04 earlier operations_head 5', 'money of an earlier role is not shown to HR either');
 select is(pg_temp.val(pg_temp.u('emp'), format($$select string_agg(code || ' ' || source, ',' order by code) from public.kpi_scorecard('person', %L) where source = 'role'$$, pg_temp.u('emp'))),
-  'EMP-01 role,EMP-02 role,EMP-03 role,EMP-04 role,EMP-05 role,EMP-06 role', 'beside the KPIs of today''s role');
+  'EMP-01 role,EMP-02 role,EMP-03 role,EMP-04 role,EMP-05 role,EMP-06 role,EMP-07 role,EMP-08 role,EMP-09 role', 'beside the KPIs of today''s role');
 select is(pg_temp.val(pg_temp.u('emp'), format($$select code || ' ' || trim_scale(actual) || ' ' || source from public.kpi_scorecard('person', %L, false, 'BH-01')$$, pg_temp.u('emp'))), 'BH-01 50 earlier', 'an older one opens by its code');
 select is(pg_temp.val(pg_temp.u('emp'), format($$select count(*) from public.kpi_scorecard('person', %L, false, 'FND-01')$$, pg_temp.u('emp'))), '0', 'and not one that was never measured for them');
 select is(pg_temp.val(pg_temp.u('emp'), format($$select string_agg(code || ' ' || (past -> -1 ->> 'split'), ', ' order by code) from public.kpi_scorecard('person', %L) where source = 'earlier'$$, pg_temp.u('emp'))), 'FND-03 true, FND-04 false, OPS-04 false', 'a period of several numbers that are never one says so');

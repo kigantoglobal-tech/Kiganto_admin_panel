@@ -55,7 +55,7 @@ export interface SendReport {
   retry: boolean;
   detail: string | null;
   gone?: string[];
-  /** The adapter that answered (web_push, gmail, resend; mock in tests). The database stamps a send only
+  /** The adapter that answered (web_push, brevo, gmail, resend; mock in tests). The database stamps a send only
    * when this names a live provider of the channel, and uses it for sync_runs.provider on failure. */
   provider?: string;
 }

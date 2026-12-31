@@ -12,6 +12,9 @@ vi.mock("../tech/_lib/data", () => ({
 vi.mock("../tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => <p>Remarks on {pageKey}</p>,
+}));
 const { default: ProjectsPage } = await import("./page");
 
 const link = () => screen.queryByRole("link", { name: "New project" });
@@ -29,6 +32,7 @@ it("links to New project for whoever may add one, the Account Manager too (S-18)
     }),
   );
   expect(link()).toHaveAttribute("href", "/projects/new");
+  expect(screen.getByText("Remarks on projects")).toBeInTheDocument();
 });
 
 it("has no such link for the others, nor when the database could not say", async () => {

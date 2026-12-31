@@ -23,7 +23,7 @@ update public.people set auth_user_id = id where id in (select pg_temp.p(n) from
 update public.settings set value = '"19:15"' where key = 'daily_update_cutoff';
 update public.settings set value = '"18:30"' where key = 'daily_update_cutoff';
 select is((select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.audit_log'::regclass and a.attnum > 0 and not a.attisdropped
-             and has_column_privilege('authenticated', a.attrelid, a.attnum, 'select')), 'action,actor_id,actor_role,at,id,ip,record_id,table_name', 'a signed-in person may read the heads of the entries');
+             and has_column_privilege('authenticated', a.attrelid, a.attnum, 'select')), 'action,actor_id,actor_role,at,id,ip,record_id,source,table_name', 'a signed-in person may read the heads of the entries');
 select is((select string_agg(distinct pg_temp.as_p(n, q), ' ') from unnest(array[1, 2, 14]) n, unnest(array['select before from public.audit_log limit 1', 'select after from public.audit_log limit 1', 'select count(*) from public.audit_log where after ->> ''key'' = ''timezone''', 'select to_jsonb(l) from public.audit_log l limit 1']) q),
   '42501: permission denied for table audit_log', 'not what they held, in a filter either: the Founder, the Business Head, the Portal Admin');
 select is(pg_temp.as_p(n, 'select (count(*) > 0)::text from public.audit_log'), 'true', 'the entries are there for ' || n) from unnest(array[1, 2, 14]) n;
@@ -56,7 +56,7 @@ select is(pg_temp.as_p(9, format('insert into public.meeting_participants (meeti
 
 -- ==== L-7: a sheet without an approver ===========================================================================
 insert into public.joiner_setups (id, work_email, full_name, role, created_by, status) values (pg_temp.f(110), 't216.sheet@kigantoglobal.test', 'T216 Sheet', 'employee', pg_temp.p(11), 'draft');
-select is(pg_temp.as_p(10, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(110))), '42501: You cannot decide this joiner sheet', 'nobody else is told what state it is in');
+select is(pg_temp.as_p(10, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(110))), '42501: You cannot decide this joiner sheet', 'nobody else is told what state it is in');
 
 select * from finish();
 rollback;

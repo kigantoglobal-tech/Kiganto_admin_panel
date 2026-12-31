@@ -143,13 +143,13 @@ select results_eq(
   $$ select k.kind, k.priority::text, k.can_mute from threads.notification_kinds() k order by k.kind $$,
   $$ values
      ('access_decided', 'normal', true), ('access_requested', 'normal', true), ('alert_auto_resolved', 'normal', true), ('alert_escalated', 'high', false), ('alert_raised', null, false),
-     ('call_claim_needed', 'high', false), ('daily_update_reminder', 'low', true), ('deal_amount', 'normal', false), ('decision_needed', 'high', false), ('digest', 'low', true), ('issue_assigned', 'high', false),
+     ('call_claim_needed', 'high', false), ('chat_mention', 'high', false), ('chat_message', 'normal', true), ('daily_update_reminder', 'low', true), ('deal_amount', 'normal', false), ('decision_needed', 'high', false), ('digest', 'low', true), ('issue_assigned', 'high', false),
      ('meeting_conflict', 'high', false), ('meeting_invite', 'normal', true), ('new_joiner', 'normal', true), ('remark_assigned', 'high', false),
      ('remark_done_check', 'high', false), ('remark_escalation', 'critical', false), ('remark_mention', 'high', false), ('remark_overdue', 'high', false),
      ('remark_reopened', 'high', false), ('remark_reply', 'normal', true), ('remark_resolved', 'low', true), ('role_changed', 'high', false),
      ('setup_request', 'high', false), ('task_approved', 'low', true), ('task_assigned', 'normal', true),
      ('task_due_soon', 'normal', true), ('task_returned', 'high', false), ('task_submitted', 'normal', true), ('welcome', 'normal', false) $$,
-  'notification kinds: the 30 of spec/notification_kinds.json (priority null = by severity; P1-T13 round 2 adds alert_auto_resolved; P1-T25 removes sheet_ready; P2-T02 adds deal_amount; P2-T07 adds issue_assigned)');
+  'notification kinds: the 32 of spec/notification_kinds.json (priority null = by severity; P1-T13 round 2 adds alert_auto_resolved; P1-T25 removes sheet_ready; P2-T02 adds deal_amount; P2-T07 adds issue_assigned; P5-CHAT adds two)');
 
 -- ---- storage, realtime, indexes ---------------------------------------------------------------------
 select results_eq(
@@ -163,7 +163,8 @@ select is_empty(
 select results_eq(
   $$ select p.policyname::text collate "default", p.cmd::text collate "default" from pg_policies p
      where p.schemaname = 'storage' and p.tablename = 'objects' and p.policyname like 'attachments\_bucket\_%' order by 1 $$,
-  $$ values ('attachments_bucket_insert', 'INSERT'), ('attachments_bucket_select', 'SELECT') $$,
+  $$ values ('attachments_bucket_chat_insert', 'INSERT'), ('attachments_bucket_chat_select', 'SELECT'),  -- P5-CHAT
+            ('attachments_bucket_insert', 'INSERT'), ('attachments_bucket_select', 'SELECT') $$,
   'storage.objects: upload and read policies for the attachments bucket; no update or delete');
 select results_eq(
   $$ select t.tablename::text collate "default" from pg_publication_tables t
@@ -193,14 +194,16 @@ select results_eq(
 -- a call's meeting and the people who have the call or its deal; the same.
 -- P5 threads fixes (F-1): threads.after_message_update asks it about the recipients of the notices of a corrected message
 -- (computed once by notify), so new words do not follow who lost the record; only where private.readers_of has no answer.
+-- P5 sheets (N-4): public.sheet_lists asks it which clients the person sees whom a tab of a Google Sheet acts for, and only
+-- about that person, so that the list in the sheet names no others; the sheet run calls it, nobody signed in may.
 select results_eq(
   $$ select n.nspname::text collate "default" || '.' || p.proname::text collate "default"
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private', 'threads', 'auth_hooks', 'work') and p.prokind = 'f'
        and p.prosrc ~ 'person_sees\(' and p.proname <> 'person_sees'
      order by 1 $$,
-  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('threads.after_message_update'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
-  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task, who may change a call and who still reads a corrected message');
+  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('public.sheet_lists'), ('threads.after_message_update'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
+  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task, who may change a call, who still reads a corrected message and which clients a connected sheet may list');
 select is(
   (select count(*)::int from pg_proc p
    where p.oid in ('public.thread_mention_check(text, uuid, text, uuid[])'::regprocedure,

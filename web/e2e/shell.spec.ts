@@ -182,7 +182,7 @@ async function openShellAs(
   link(who);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Home" }),
+    page.locator("[data-home-page]").getByRole("heading", { level: 1 }),
   ).toBeVisible();
 }
 
@@ -250,6 +250,18 @@ test.describe("the app shell", () => {
           navForRole(who.role, { department: who.department }),
         ).map((link) => link.href);
         const sidebar = page.getByRole("navigation", { name: "Main" });
+        // The pages one needs least are behind "More" of their group. Again if
+        // nothing opened: a click can land before the page has hydrated.
+        for (const more of await sidebar
+          .getByRole("button", { name: /^More in / })
+          .all())
+          await expect(async () => {
+            if ((await more.getAttribute("aria-expanded")) !== "true")
+              await more.click();
+            await expect(more).toHaveAttribute("aria-expanded", "true", {
+              timeout: 1_000,
+            });
+          }).toPass({ timeout: 15_000 });
         await expect(sidebar.getByRole("link")).toHaveCount(expected.length);
         const hrefs = await sidebar
           .getByRole("link")
@@ -258,7 +270,7 @@ test.describe("the app shell", () => {
           );
         expect(hrefs).toEqual(expected);
         await expect(
-          sidebar.getByRole("link", { name: "Home" }),
+          sidebar.getByRole("link", { name: "Overview" }),
         ).toHaveAttribute("aria-current", "page");
 
         const header = page.getByRole("banner");
@@ -288,6 +300,62 @@ test.describe("the app shell", () => {
     });
   }
 
+  test("the four branches: Kiganto Agency opens and closes, and each leads to its own page", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const who = PEOPLE.founder;
+    try {
+      await openShellAs(page, request, who);
+      const menu = page.getByRole("navigation", { name: "Main", exact: true });
+      const agency = menu.getByRole("button", { name: "Kiganto Agency" });
+      const seo = menu.getByRole("link", { name: "SEO", exact: true });
+      await expect(agency).toHaveAttribute("aria-expanded", "true");
+      await expect(seo).toBeVisible();
+      // Again if nothing closed: the first click can land before the page has hydrated.
+      await expect(async () => {
+        if (await seo.isVisible()) await agency.click();
+        await expect(seo).toBeHidden({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await agency.click();
+      await expect(seo).toBeVisible();
+
+      for (const [name, path, heading] of [
+        ["Social media", "/agency/content", "Social media"],
+        ["Kiganto Studio", "/studio", "Kiganto Studio"],
+        ["Kiganto AI", "/ai", "Kiganto AI"],
+        ["Kiganto Tech", "/tech", "Kiganto Tech"],
+      ]) {
+        const entry = menu.getByRole("link", { name, exact: true });
+        await entry.click();
+        await expect(page).toHaveURL((url) => url.pathname === path);
+        await expect(
+          page
+            .getByRole("heading", { level: 1, name: heading, exact: true })
+            .filter({ visible: true }),
+        ).toBeVisible();
+        await expect(entry).toHaveAttribute("aria-current", "page");
+        await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+      }
+
+      // The cards of the home have the same names in the same order.
+      await page.goto("/");
+      await expect(
+        page
+          .getByRole("list", { name: "Business units" })
+          .getByRole("heading", { level: 3 }),
+      ).toHaveText([
+        "Kiganto Agency",
+        "Kiganto Studio",
+        "Kiganto AI",
+        "Kiganto Tech",
+      ]);
+    } finally {
+      unlink(who);
+    }
+  });
+
   test.describe("accessibility", () => {
     // axe goes in as an inline script: keep it working once P5-T01 adds a CSP.
     test.use({ bypassCSP: true });
@@ -310,7 +378,9 @@ test.describe("the app shell", () => {
             await page.emulateMedia({ colorScheme: scheme });
             await page.goto("/");
             await expect(
-              page.getByRole("heading", { level: 1, name: "Home" }),
+              page
+                .locator("[data-home-page]")
+                .getByRole("heading", { level: 1 }),
             ).toBeVisible();
             const night = expect(page.locator("html"));
             if (scheme === "dark") await night.toHaveClass(/(^|\s)dark(\s|$)/);
@@ -326,6 +396,35 @@ test.describe("the app shell", () => {
         unlink(who);
       }
     });
+  });
+
+  test("an account without a person reads what happens next, and passes axe at desktop and 375 px", async ({
+    page,
+    request,
+  }) => {
+    const who = PEOPLE.finance;
+    try {
+      unlink(who);
+      await ensureTestAccount(request, who.email);
+      await signIn(page, who.email);
+      await expect(page).toHaveURL((url) => url.pathname === "/no-access");
+      await expect(
+        page
+          .getByRole("region", { name: "What happens next" })
+          .getByRole("listitem"),
+      ).toHaveCount(3);
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        await expectNoAxeViolations(page, `/no-access at ${width} px`);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      unlink(who);
+    }
   });
 
   test("the account menu signs out", async ({ page, request }) => {
@@ -541,7 +640,7 @@ test.describe("the app shell", () => {
       );
       await expect(
         page
-          .getByRole("columnheader", { name: "Due (IST)" })
+          .getByRole("columnheader", { name: "Due" })
           .filter({ visible: true }),
       ).toHaveAttribute("aria-sort", "descending");
 

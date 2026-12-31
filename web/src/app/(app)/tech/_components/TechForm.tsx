@@ -14,9 +14,11 @@ import {
   INPUT,
   type Option,
 } from "@/app/(app)/tasks/_components/BlockerForms";
+import { FormGrid, FormWide } from "@/components/data/FormCard";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { keepTyped } from "@/lib/keep-typed";
+import { cn } from "@/lib/utils";
 import { StepDates } from "./StepDates";
 
 /** What a save answers: the row's new version, or that the row was changed meanwhile. */
@@ -73,7 +75,7 @@ export function TechForm({
   version,
   changedText = "This was changed after the fields here were filled in, so it cannot be saved over. Loading the new values replaces what you typed.",
   loadLabel = "Load the new values",
-  className = "flex max-w-xl flex-col gap-4",
+  onSaved,
 }: {
   action: FormAction;
   label: string;
@@ -83,7 +85,8 @@ export function TechForm({
   version?: string;
   changedText?: string;
   loadLabel?: string;
-  className?: string;
+  /** After the person's own save, for a window that closes with it. */
+  onSaved?: () => void;
 }) {
   const current = Object.fromEntries(
     fields.map((field) => [field.name, field.value ?? ""]),
@@ -112,6 +115,7 @@ export function TechForm({
           })),
         );
       }
+      if (next.saved) onSaved?.();
       return next;
     },
     {},
@@ -123,14 +127,22 @@ export function TechForm({
   const shown = (field: FieldSpec) =>
     state.values?.[field.name] ?? start[field.name] ?? field.value ?? "";
   return (
-    <form action={send} aria-label={label} className={className}>
+    <form
+      action={send}
+      aria-label={label}
+      // A short form stays narrow; a longer one fills its card in columns.
+      className={cn(
+        "flex min-w-0 flex-col gap-4",
+        fields.length < 3 && "max-w-xl",
+      )}
+    >
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       {filled.version !== undefined ? (
         <input type="hidden" name="seen" value={filled.version} />
       ) : null}
-      <Fragment key={filled.round}>
+      <FormGrid key={filled.round} className="empty:hidden">
         {fields.map((field) => {
           const id = `${form}-${field.name}`;
           const error = state.fields?.[field.name];
@@ -142,18 +154,22 @@ export function TechForm({
           };
           if (field.type === "steps")
             return (
-              <StepDates
-                key={field.name}
-                id={id}
-                name={field.name}
-                steps={field.options?.map((step) => step.label) ?? []}
-                on={field.value === "on"}
-                error={error}
-              />
+              <FormWide key={field.name}>
+                <StepDates
+                  id={id}
+                  name={field.name}
+                  steps={field.options?.map((step) => step.label) ?? []}
+                  on={field.value === "on"}
+                  error={error}
+                />
+              </FormWide>
             );
           if (field.type === "checkbox")
             return (
-              <div key={field.name} className="flex flex-col gap-1">
+              <div
+                key={field.name}
+                className="col-span-full flex min-w-0 flex-col gap-1"
+              >
                 <label htmlFor={id} className="flex items-start gap-2 text-sm">
                   <input
                     id={id}
@@ -179,43 +195,45 @@ export function TechForm({
                 ) : null}
               </div>
             );
+          const Place = field.type === "textarea" ? FormWide : Fragment;
           return (
-            <Field
-              key={field.name}
-              id={id}
-              label={field.label}
-              hint={field.hint}
-              error={error}
-            >
-              {field.type === "select" ? (
-                <FormSelect {...common} defaultValue={shown(field)}>
-                  {field.empty !== undefined ? (
-                    <option value="">{field.empty}</option>
-                  ) : null}
-                  {field.options?.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </FormSelect>
-              ) : field.type === "textarea" ? (
-                <textarea {...common} rows={3} defaultValue={shown(field)} />
-              ) : (
-                <input
-                  {...common}
-                  type={
-                    field.type === "number" ? "text" : (field.type ?? "text")
-                  }
-                  inputMode={field.type === "number" ? "decimal" : undefined}
-                  max={field.max}
-                  autoComplete="off"
-                  defaultValue={shown(field)}
-                />
-              )}
-            </Field>
+            <Place key={field.name}>
+              <Field
+                id={id}
+                label={field.label}
+                hint={field.hint}
+                error={error}
+              >
+                {field.type === "select" ? (
+                  <FormSelect {...common} defaultValue={shown(field)}>
+                    {field.empty !== undefined ? (
+                      <option value="">{field.empty}</option>
+                    ) : null}
+                    {field.options?.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </FormSelect>
+                ) : field.type === "textarea" ? (
+                  <textarea {...common} rows={3} defaultValue={shown(field)} />
+                ) : (
+                  <input
+                    {...common}
+                    type={
+                      field.type === "number" ? "text" : (field.type ?? "text")
+                    }
+                    inputMode={field.type === "number" ? "decimal" : undefined}
+                    max={field.max}
+                    autoComplete="off"
+                    defaultValue={shown(field)}
+                  />
+                )}
+              </Field>
+            </Place>
           );
         })}
-      </Fragment>
+      </FormGrid>
       <FormMessage state={state} />
       {changed ? (
         <div className="flex flex-col items-start gap-2 text-sm">

@@ -13,6 +13,7 @@ import {
 import { useAlertsOptional } from "@/components/alerts/AlertsProvider";
 import { useThreads } from "@/components/threads/PopoverProvider";
 import {
+  type KnownSubjects,
   loadActive,
   loadQuietHours,
   markAllRead,
@@ -22,8 +23,11 @@ import {
   type QuietHours,
   unseenCount,
 } from "./data";
+import { ChatWindow, type OpenChat } from "@/components/chats/ChatWindow";
 import {
+  chatIdOf,
   inQuietHours,
+  messageOf,
   type NotificationRow,
   type ReadStatePatch,
   restoreRows,
@@ -152,8 +156,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [update, setUpdate] = useState<NotificationRow | null>(null);
+  const [people, setPeople] = useState<OpenChat | null>(null);
   const updateOpener = useRef<HTMLElement | null>(null);
   const known = useRef<Set<string> | null>(null);
+  const subjects = useRef<KnownSubjects>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quietRef = useRef<QuietHours | null>(null);
   const live = useRef(true);
@@ -172,7 +178,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     timer.current = null;
     try {
-      const [next, count] = await Promise.all([loadActive(100), unseenCount()]);
+      const [next, count] = await Promise.all([
+        loadActive(100, subjects.current),
+        unseenCount(),
+      ]);
       if (!live.current) return;
       const actors = next
         .flatMap((r) => [r.actor_id, r.on_behalf_of])
@@ -239,7 +248,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Defaults (21:00 to 08:00) apply.
       });
-    const stop = listenToPerson(me, () => {
+    const stop = listenToPerson(me, (hint) => {
+      // The chats read themselves again (components/chats/useChatNews); their notices send a hint of their own.
+      if (hint === "chats") return;
       refresh();
       bump();
     });
@@ -384,6 +395,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       }
       updateOpener.current =
         opener ?? (document.activeElement as HTMLElement | null);
+      const chatId = chatIdOf(row);
+      if (chatId) {
+        setPeople({ chatId, messageId: messageOf(row) });
+        return;
+      }
       setUpdate(row);
     },
     [openAlert],
@@ -443,9 +459,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         }}
         onDismiss={(item) => removeToast(item.id)}
       />
+      <ChatWindow
+        chat={people}
+        opener={updateOpener}
+        onClose={() => setPeople(null)}
+      />
       <PushPrompt
         personId={me}
-        eligible={rows.some((r) => r.kind === "remark_assigned")}
+        eligible={rows.some(
+          (r) => r.kind === "remark_assigned" || chatIdOf(r) !== null,
+        )}
       />
       <UpdateWindow
         row={update}

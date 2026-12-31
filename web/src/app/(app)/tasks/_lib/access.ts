@@ -5,15 +5,16 @@ import { isTop } from "@/lib/top";
  * What a person does on /tasks (docs/04 §3 "Tasks and projects"; coordinator
  * decision D9 option (a), P1-T14 round 2b):
  * - "work": the roles docs/04 §3 gives W (Founder, Business Head, DMH,
- *   Operations Head, Account Managers, Team Leads, employees): their scope and
- *   their own work, New task and N;
- * - "own": everyone else (Head of Sales, Sales executive,
- *   Sales Ops, HR, Talent, Finance, the Portal Admin): My tasks, the detail of
+ *   Operations Head, Head of Sales (Q-50), Account Managers, Team Leads,
+ *   employees): their scope and their own work, New task and N;
+ * - "own": everyone else (Sales executive, Sales Ops, HR, Talent, Finance, the Portal Admin): My tasks, the detail of
  *   a task they can see, and the assignee's moves on tasks assigned to them;
  *   they file no task.
  * UI only: RLS and the task triggers decide (G-04); the database refuses a
  * task filed by an "own" role and any change by an "own" role to a
  * task not assigned to it (06_triggers_work F6, F8).
+ *
+ * The Head of Sales and HR also check the work of others (seesTeamTasks).
  *
  * /projects follows docs/04 §3 strictly: the Tasks-and-projects roles only.
  */
@@ -24,6 +25,7 @@ const FILERS: readonly AppRole[] = [
   "business_head",
   "digital_marketing_head",
   "operations_head",
+  "sales_head",
   "account_manager",
   "team_lead",
   "employee",
@@ -31,6 +33,28 @@ const FILERS: readonly AppRole[] = [
 
 export function tasksAccess(role: AppRole): TasksAccess {
   return FILERS.includes(role) ? "work" : "own";
+}
+
+/**
+ * Who opens the lists of recurring work: whoever files tasks, but the Head of
+ * Sales, who gives single tasks only (Q-50).
+ */
+export function recurringAccess(role: AppRole): boolean {
+  return tasksAccess(role) === "work" && role !== "sales_head";
+}
+
+/**
+ * Who checks the tasks of people of certain departments (user decision,
+ * 28 Dec 2026, Q-48; docs/04 §3 note 26): the Head of Sales those of Sales
+ * and Sales Operations, HR those of Talent. HR files none. The database says
+ * which tasks (private.task_check_rule); whoever covers their approvals finds
+ * them on the home, under Waiting for my decision.
+ */
+const CHECKERS: readonly AppRole[] = ["sales_head", "hr"];
+
+/** The role has a list of other people's tasks, not only its own. */
+export function seesTeamTasks(role: AppRole): boolean {
+  return tasksAccess(role) === "work" || CHECKERS.includes(role);
 }
 
 /**

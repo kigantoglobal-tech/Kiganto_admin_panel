@@ -136,10 +136,10 @@ select lives_ok($$ update public.notifications set read_at = now() where id = 'e
   'the granted read_at update still works');
 reset role;
 select set_config('request.jwt.claims', '', true);
-select is(array[has_function_privilege('anon', 'public.digest_claim(int, boolean)', 'execute'),
-                has_function_privilege('authenticated', 'public.digest_claim(int, boolean)', 'execute'),
-                has_function_privilege('service_role', 'public.digest_claim(int, boolean)', 'execute'),
-                has_function_privilege('service_role', 'delivery.digest_claim(timestamptz, int, boolean)', 'execute'),
+select is(array[has_function_privilege('anon', 'public.digest_claim(int, boolean, int)', 'execute'),
+                has_function_privilege('authenticated', 'public.digest_claim(int, boolean, int)', 'execute'),
+                has_function_privilege('service_role', 'public.digest_claim(int, boolean, int)', 'execute'),
+                has_function_privilege('service_role', 'delivery.digest_claim(timestamptz, int, boolean, int)', 'execute'),
                 has_function_privilege('service_role', 'delivery.mark_held_back(uuid, uuid, timestamptz)', 'execute'),
                 has_function_privilege('service_role', 'delivery.held_back(uuid, timestamptz)', 'execute'),
                 has_function_privilege('service_role', 'threads.notify(text, text, uuid[], uuid, text, text, text, text, text, uuid, text, uuid, uuid, public.notif_priority, text)', 'execute')],
@@ -284,7 +284,7 @@ select is((select string_agg(s.job || ':' || s.provider || ':' || to_char(s.star
                              order by s.job, s.provider::text, s.started_at)
            from public.sync_runs s where s.error like 'provider_off:%'
              and s.started_at >= pg_temp.ist('2027-03-05 00:00') and s.started_at < pg_temp.ist('2027-03-06 00:00')),
-  'dispatch:resend:14:00-14:31 dispatch:web_push:16:00-16:00 dispatch:whatsapp:15:00-15:00',
+  'dispatch:brevo:14:00-14:31 dispatch:web_push:16:00-16:00 dispatch:whatsapp:15:00-15:00',
   'one row per channel and job per hour: the email row of 14:00 is updated by the runs to 14:31, no second row');
 select is((select count(*)::int from public.sync_runs s where s.error like 'provider_off:%'
            and (s.error ~ 'e3000000-' or s.error ~ 'R3Q' or s.error ~ 'kigantoglobal')), 0, 'the notes carry no ids, titles or addresses');

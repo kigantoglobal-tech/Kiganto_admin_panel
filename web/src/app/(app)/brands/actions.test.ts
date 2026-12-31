@@ -44,6 +44,7 @@ const {
   saveBrand,
   saveContact,
   saveLink,
+  saveLinks,
   setContactArchived,
   setLinkArchived,
 } = await import("./actions");
@@ -411,5 +412,105 @@ describe("members and links", () => {
       expect(state.fields?.url).toContain("https address");
     }
     expect(writes).toEqual([]);
+  });
+});
+
+describe("saveLinks, the form with every platform", () => {
+  const LINK = "c0000000-0000-4000-8000-000000000001";
+  const PRESS = "d0000000-0000-4000-8000-0000000000aa";
+  const filled = {
+    brand_id: ID,
+    "id-instagram": LINK,
+    "seen-instagram": "v1",
+    "was-instagram": "https://instagram.example/old",
+    "url-instagram": "https://instagram.example/old",
+    "url-linkedin": "",
+  };
+
+  it("sends nothing for what was not changed", async () => {
+    expect(await saveLinks({}, form(filled))).toMatchObject({ saved: true });
+    expect(writes).toEqual([]);
+  });
+
+  it("checks every address first, and never empties one", async () => {
+    const state = await saveLinks(
+      {},
+      form({
+        ...filled,
+        "url-instagram": "",
+        "url-linkedin": "http://linkedin.example",
+        "url-google_ads": "https://ads.example",
+      }),
+    );
+    expect(Object.keys(state.fields ?? {}).sort()).toEqual([
+      "url-instagram",
+      "url-linkedin",
+    ]);
+    expect(state.fields?.["url-instagram"]).toContain("Archive the link");
+    expect(writes).toEqual([]);
+  });
+
+  it("changes a link only over the one that was shown, and hands back what it saved", async () => {
+    result = {
+      data: [
+        { id: LINK, url: "https://instagram.example/new", updated_at: "v2" },
+      ],
+      error: null,
+    };
+    const state = await saveLinks(
+      {},
+      form({ ...filled, "url-instagram": "https://instagram.example/new" }),
+    );
+    expect(writes).toEqual([
+      ["brand_links", "update", { url: "https://instagram.example/new" }],
+    ]);
+    expect(filters).toContainEqual(["eq", "updated_at", "v1"]);
+    expect(state).toMatchObject({
+      saved: true,
+      stored: { links: { instagram: { id: LINK, updated_at: "v2" } } },
+    });
+  });
+
+  it("adds nothing when a change was refused as out of date", async () => {
+    result = { data: [], error: null };
+    const state = await saveLinks(
+      {},
+      form({
+        ...filled,
+        "url-instagram": "https://instagram.example/new",
+        "url-linkedin": "https://linkedin.example/x",
+      }),
+    );
+    expect(state).toMatchObject({ stale: true });
+    expect(writes.map(([, kind]) => kind)).toEqual(["update"]);
+  });
+
+  it("adds new ones in one go, each with an id of its own for a second press", async () => {
+    result = {
+      data: [
+        {
+          id: "n1",
+          kind: "linkedin",
+          url: "https://l.example",
+          updated_at: "v1",
+        },
+      ],
+      error: null,
+    };
+    const typed = {
+      ...filled,
+      once_id: PRESS,
+      "url-linkedin": "https://l.example",
+      "url-website": "https://w.example",
+    };
+    await saveLinks({}, form(typed));
+    await saveLinks({}, form(typed));
+    const [first, second] = writes.map(
+      ([, , rows]) => rows as unknown as Record<string, string>[],
+    );
+    expect(first.map((row) => row.kind)).toEqual(["linkedin", "website"]);
+    expect(new Set(first.map((row) => row.id)).size).toBe(2);
+    expect(second.map((row) => row.id)).toEqual(first.map((row) => row.id));
+    expect(first.every((row) => row.brand_id === ID)).toBe(true);
   });
 });

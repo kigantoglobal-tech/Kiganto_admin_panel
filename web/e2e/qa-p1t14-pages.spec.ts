@@ -212,7 +212,7 @@ test.describe("QA P1-T14 pages", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Tasks" }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "My tasks" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /^Open/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -253,7 +253,7 @@ test.describe("QA P1-T14 pages", () => {
     await signIn(page, request, LEAD);
 
     // My tasks: the lead has none of its own: the empty state, in words.
-    await page.goto("/tasks");
+    await page.goto("/tasks?view=mine");
     await expect(page.getByText("No open tasks for you")).toBeVisible();
     await expectNoAxeViolations(page, "/tasks empty");
     await shot(page, "lead-my-tasks-empty");
@@ -308,7 +308,7 @@ test.describe("QA P1-T14 pages", () => {
 
     // Review queue: only the submitted task.
     await page.goto("/tasks?view=review");
-    const queue = page.getByRole("table", { name: "Review queue" });
+    const queue = page.getByRole("table", { name: "Team tasks: In review" });
     await expect(queue.locator('tr[data-task-key="QAK-1"]')).toBeVisible();
     await expect(queue.locator('tr[data-task-key="QAK-2"]')).toHaveCount(0);
     await expectNoAxeViolations(page, "/tasks review");

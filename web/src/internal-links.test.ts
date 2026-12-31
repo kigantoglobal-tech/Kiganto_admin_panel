@@ -2,14 +2,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { STILL_TO_COME } from "./lib/nav";
 
 // No link in the panel leads to a missing page (P4-T12). The links are the paths written in the source, and those the
 // database puts in front of people: Get started (spec role profiles), pages of remarks, alert rules and notifications.
 const SRC = resolve(__dirname);
 const ROOT = resolve(SRC, "../..");
 
-/** Pages that are being built on other branches. The test fails once one of them is here: take its line out. */
-const ELSEWHERE: readonly string[] = [];
+/**
+ * Pages that are being built on other branches. The test fails once one of them is here: take its line out in lib/nav.ts,
+ * and the menu shows it.
+ */
+const ELSEWHERE: readonly string[] = STILL_TO_COME;
 
 /**
  * Paths written out in full that only a page with a [param] answers: a wrong last word ("/people/mee") looks the same.
@@ -116,7 +120,7 @@ function databaseLinks(): Map<string, string> {
 
 /** Not pages: what the server and the browser fetch, and prefixes of those in proxy rules. */
 const NOT_PAGES =
-  /^[/](?:api|auth)(?:[/]|$)|^[/](?:sw|manifest|robots|sitemap|favicon|icons)\b/;
+  /^[/](?:api|auth)(?:[/]|$)|^[/](?:sw|manifest|robots|sitemap|favicon|icons|starter)\b/;
 
 describe("internal links", () => {
   const source = sourceLinks();
@@ -153,7 +157,8 @@ describe("internal links", () => {
   });
 
   it("the pages still to come are not here yet", () => {
-    expect(ELSEWHERE.filter((page) => exists(page))).toEqual([]);
+    // A page of its own: /agency/ads/[id] would answer /agency/ads/meta too.
+    expect(ELSEWHERE.filter((page) => exists(page, true))).toEqual([]);
   });
 
   it("a path written out in full names a page of its own, not just any [param]", () => {
@@ -162,6 +167,7 @@ describe("internal links", () => {
         (path) =>
           !NOT_PAGES.test(path) &&
           !path.includes("[") &&
+          !ELSEWHERE.includes(path) &&
           exists(path) &&
           !exists(path, true),
       )

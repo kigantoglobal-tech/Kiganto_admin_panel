@@ -15,7 +15,7 @@ import {
 import type { BrandFormState } from "@/app/(app)/brands/actions";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
-import { startOf } from "../_lib/template-schema";
+import { type Receiver, startOf } from "../_lib/template-schema";
 import { RecurringWork } from "./RecurringWork";
 import { TemplateForm } from "./TemplateForm";
 
@@ -38,13 +38,16 @@ const db = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[] | null>,
   leads: [] as string[],
   stops: [] as unknown[] | null,
+  receivers: [] as unknown[],
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string, args: { p_department_id: string }) =>
       name === "recurring_stops"
         ? { data: db.stops, error: db.stops === null ? { code: "x" } : null }
-        : { data: db.leads.includes(args.p_department_id), error: null },
+        : name === "recurring_people"
+          ? { data: db.receivers, error: null }
+          : { data: db.leads.includes(args.p_department_id), error: null },
     from: (table: string) => {
       const chain: Record<string, unknown> = {
         then: (done: (v: unknown) => unknown) =>
@@ -79,6 +82,9 @@ const row = (over: object = {}) => ({
   instructions: null as string | null,
   due_time: null as string | null,
   starts_on: null as string | null,
+  gives_to: "lead" as Receiver,
+  person_id: null as string | null,
+  for_role: null as string | null,
   active: true,
   department: { name: "Social media" },
   brand: null as { name: string } | null,
@@ -94,11 +100,19 @@ const person = (id: string, role: string, over: object = {}) => ({
   ...over,
 });
 
+const gets = (
+  name: string,
+  checker: string | null,
+  template_id = ONE,
+  brands: number | null = null,
+) => ({ template_id, person: name, checker, brands });
+
 beforeEach(() => {
   vi.clearAllMocks();
   requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
   db.leads = [SOCIAL];
   db.stops = [];
+  db.receivers = [gets("Isha", "Chitra")];
   db.tables = {
     task_templates: [row()],
     departments: [
@@ -158,6 +172,7 @@ describe("the list", () => {
     const { container } = await page();
     const card = container.querySelector(`[data-template="${ONE}"]`)!;
     expect(card).toHaveTextContent("Every Monday · Social media");
+    expect(card).toHaveTextContent("Goes to Isha. Chitra checks it.");
     expect(card).toHaveTextContent("For Isha, the next dates:");
     expect(dates()).toBe("2027-03-01 2027-03-08 2027-03-15");
     // Two working days later, over the holiday of Wednesday the 3rd.
@@ -188,6 +203,58 @@ describe("the list", () => {
     expect(text("4")).not.toContain("next dates");
     expect(text("5")).toContain("No tasks in it, so it creates nothing.");
     expect(text("6")).toContain('the rule "FREQ=YEARLY" is not understood');
+  });
+
+  it("says who gets it and who checks it, whichever way it is given", async () => {
+    const whole = { department_id: null, department: null };
+    db.tables.task_templates = [
+      row({ ...whole, id: "all", gives_to: "role", for_role: "finance" }),
+      row({ ...whole, id: "am", gives_to: "brand_managers" }),
+      row({ id: "one", gives_to: "person", person_id: "Jai" }),
+      row({ ...whole, id: "top", gives_to: "person", person_id: "Asha" }),
+      row({ ...whole, id: "none", gives_to: "role", for_role: "talent" }),
+      row({ id: "gone", gives_to: "person", person_id: "Omar" }),
+    ];
+    db.receivers = [
+      gets("Meera", "Bharat", "all"),
+      gets("Uma", "Bharat", "all"),
+      gets("Dev", "Bharat", "am", 1),
+      gets("Harish", "Bharat", "am", 4),
+      gets("Jai", "Isha", "one"),
+      gets("Asha", null, "top"),
+    ];
+    const { container } = await page();
+    const text = (id: string) =>
+      container.querySelector(`[data-template="${id}"]`)?.textContent ?? "";
+    expect(text("all")).toContain(
+      "The whole company · For everybody with the role Finance",
+    );
+    expect(text("all")).toContain("Goes to Meera and Uma. Bharat checks it.");
+    expect(text("all")).toContain("For each of them, the next dates:");
+    expect(text("am")).toContain("For the Account Manager of each client");
+    expect(text("am")).toContain("Dev (1 client) and Harish (4 clients)");
+    expect(text("one")).toContain("Social media · For Jai");
+    expect(text("one")).toContain("Goes to Jai. Isha checks it.");
+    expect(text("top")).toContain("they approve it themselves");
+    expect(text("none")).toContain("Nothing is created: nobody has this role");
+    expect(text("gone")).toContain("Nothing is created: this person has left");
+    expect(await axeFindings(container)).toEqual([]);
+  });
+
+  it("offers the starter list to who may load it", async () => {
+    as("business_head");
+    await page();
+    expect(
+      screen.getByRole("link", { name: "download the starter list" }),
+    ).toHaveAttribute("href", "/starter/task_templates.csv");
+    expect(screen.getByRole("link", { name: "Imports" })).toHaveAttribute(
+      "href",
+      "/admin/imports",
+    );
+    cleanup();
+    as("team_lead");
+    await page();
+    expect(screen.queryByRole("link", { name: "Imports" })).toBeNull();
   });
 
   it("shows the client, the instructions, the first day and the due time", async () => {
@@ -340,6 +407,67 @@ describe("the list", () => {
 });
 
 describe("adding", () => {
+  it("asks who gets it, and offers a Team Lead the people of the department only", async () => {
+    actions.save.mockResolvedValue({ error: "No." });
+    db.tables.people = [
+      person("Isha", "team_lead", { department_id: SOCIAL }),
+      person("Jai", "employee", {
+        department_id: SOCIAL,
+        working_days: [1, 2],
+      }),
+      person("Leela", "employee", { department_id: SEO }),
+    ];
+    const { container } = await page({ open: "new" });
+    const ways = () =>
+      within(box("Who gets the tasks (required)"))
+        .getAllByRole("option")
+        .map((o) => (o as HTMLOptionElement).value);
+    expect(ways()).toEqual(["lead", "person", "role"]);
+    type("How often (required)", "day");
+    type("Who gets the tasks (required)", "person");
+    expect(
+      screen.getByText("Choose the person to see who gets the tasks."),
+    ).toBeInTheDocument();
+    expect(
+      within(box("Person (required)"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Choose a person", "Isha (Team Lead)", "Jai (Employee)"]);
+    type("Person (required)", "Jai");
+    expect(screen.getByText("For Jai, the next dates:")).toBeInTheDocument();
+    // Jai works on Mondays and Tuesdays.
+    expect(dates()).toBe("2027-03-01 2027-03-02 2027-03-08");
+    expect(screen.queryByLabelText(/^Reviewer of task 1/)).toBeNull();
+    type("Who gets the tasks (required)", "role");
+    expect(screen.queryByLabelText("Brand (optional)")).toBeNull();
+    type("Role (required)", "finance");
+    expect(screen.getByText(/nobody has this role there/)).toBeInTheDocument();
+    type("Role (required)", "employee");
+    expect(screen.getByText("For Jai, the next dates:")).toBeInTheDocument();
+    expect(await axeFindings(container)).toEqual([]);
+    await press("Add recurring work");
+    expect(actions.save.mock.calls[0][0]).toMatchObject({
+      gives: "role",
+      role: "employee",
+      department: SOCIAL,
+    });
+    cleanup();
+    as("business_head");
+    await page({ open: "new" });
+    expect(ways()).toContain("brand_managers");
+    type("Who gets the tasks (required)", "brand_managers");
+    expect(box("Department (optional)")).toHaveValue("");
+    // Without a department the department does not read it.
+    expect(box("Instructions (optional)")).toHaveAccessibleDescription(
+      /read by who gets the tasks, who checks them and their managers/,
+    );
+    expect(
+      within(box("Department (optional)")).getByRole("option", {
+        name: "The whole company",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("asks in plain words, never for a rule, and shows the next dates as they are chosen", async () => {
     const { container } = await page({ open: "new" });
     expect(container.textContent).not.toMatch(/RRULE|FREQ/);
@@ -390,7 +518,10 @@ describe("adding", () => {
       id: null,
       seen: null,
       name: "Monday work",
+      gives: "lead",
       department: SOCIAL,
+      person: "",
+      role: "",
       service: "",
       when: "week",
       days: [],
@@ -499,6 +630,8 @@ describe("changing", () => {
     <TemplateForm
       template={startOf(stored)}
       teams={[{ id: SOCIAL, label: "Social media" }]}
+      company={false}
+      people={null}
       services={null}
       brands={null}
       hours={null}

@@ -5,7 +5,11 @@ import {
   breakdownGroups,
   countedText,
   earlierRole,
+  footText,
   formatKpiValue,
+  tileText,
+  wholePercent,
+  howOften,
   isIncomplete,
   kpiHref,
   linePath,
@@ -21,6 +25,7 @@ import {
   splitGroups,
   stateOf,
   targetText,
+  tileState,
   trendText,
   verdictOf,
   weightText,
@@ -328,4 +333,95 @@ it("keeps the decimals that tell a ratio from its target, and paise out of the w
   expect(countedText("Expected monthly value of open deals, in paise.")).toBe(
     "Expected monthly value of open deals.",
   );
+});
+
+describe("a tile", () => {
+  it("says how often in the prototype's words, the first of two", () => {
+    expect(howOften(kpiRow({ cadence_text: "Per new client" }))).toBe(
+      "Per new client",
+    );
+    expect(howOften(kpiRow({ cadence_text: "Daily / weekly" }))).toBe("Daily");
+    expect(howOften(kpiRow({ cadence_text: null }))).toBe("Weekly");
+  });
+
+  it("shows the last day against the daily caps under the budget pacing", () => {
+    expect(
+      footText(
+        kpiRow({
+          unit: "ratio",
+          actual: 0.9,
+          breakdown: [
+            { by: "day_spend", key: "total", num: 1_800_000, unit: "inr" },
+            { by: "day_caps", key: "total", num: 2_500_000, unit: "inr" },
+            { by: "spend", key: "meta", num: 900, unit: "inr" },
+          ],
+        }),
+      ),
+    ).toBe("Last day: ₹18,000 of ₹25,000 in daily caps");
+  });
+
+  it("says how many a median of days is of, and nothing without a number", () => {
+    const days = { unit: "days", numerator: null, denominator: 6 };
+    expect(footText(kpiRow({ ...days, actual: 3.5 }))).toBe("6 counted");
+    expect(footText(kpiRow({ ...days, actual: null }))).toBeNull();
+    expect(footText(kpiRow({ hidden: true }))).toBeNull();
+  });
+
+  it("tells a running period from one that is over and one that is not to be trusted", () => {
+    const label = (over: Parameters<typeof kpiRow>[0]) =>
+      tileState(kpiRow(over))?.label;
+    expect([
+      label({ running: true }),
+      label({}),
+      label({ data_complete: false }),
+      label({ data_complete: false, actual: null }),
+      label(UNMEASURED),
+    ]).toEqual(["Live", "Final", "Data incomplete", undefined, undefined]);
+  });
+});
+
+describe("whole percents on a tile", () => {
+  it.each([
+    [89.62, null, "up", 90],
+    [71.43, null, "up", 71],
+    [100, 100, "up", 100],
+    [99.6, 100, "up", 99],
+    [99.6, null, "up", 99],
+    [0.4, null, "up", 1],
+    [0, null, "up", 0],
+    // More than nothing is never 0, also below a target of 1.
+    [0.6, 1, "up", 1],
+    [0.7, 1, "up", 1],
+    // Below a target it never looks reached, on either side.
+    [84.6, 85, "up", 84],
+    [85.4, 85, "up", 85],
+    [5.4, 5, "down", 6],
+    [4.6, 5, "down", 5],
+  ])("%s with a target of %s (%s) is %s", (value, target, way, want) => {
+    expect(wholePercent(value, target, way)).toBe(want);
+  });
+
+  it("only for percentages; the exact value stays with formatKpiValue", () => {
+    expect(tileText(kpiRow({ unit: "pct", actual: 89.62 }))).toBe("90%");
+    expect(tileText(kpiRow({ unit: "ratio", actual: 3.41 }))).toBe("3.41");
+    expect(tileText(kpiRow({ actual: null }))).toBeNull();
+    expect(formatKpiValue(89.62, "pct")).toBe("89.62%");
+  });
+
+  it("says what it was before without decimals, unless both would look the same", () => {
+    const row = (before: number) =>
+      kpiRow({
+        unit: "pct",
+        actual: 89.62,
+        numerator: null,
+        denominator: null,
+        past: [
+          { start: "2026-12-07", end: "2026-12-13", value: before },
+          { start: "2026-12-14", end: "2026-12-20", value: 89.62 },
+        ] as never,
+      });
+    expect(trendText(row(71.43), true)).toBe("Up from 71%");
+    expect(trendText(row(89.51), true)).toBe("Up from 89.51%");
+    expect(trendText(row(71.43))).toBe("Up from 71.43%");
+  });
 });

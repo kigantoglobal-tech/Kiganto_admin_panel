@@ -171,6 +171,8 @@ function link(who: Person) {
 function removeData() {
   localSql(
     `delete from public.handoffs where brand_id = :'brand'::uuid;
+     delete from public.ad_creatives where ad_account_id in (select id from public.ad_accounts where brand_id = :'brand'::uuid);
+     delete from public.ad_accounts where brand_id = :'brand'::uuid;
      delete from public.reviews where record_type = 'studio_item'
        and record_id in (select id from public.studio_items where brand_id = :'brand'::uuid);
      delete from public.studio_items where brand_id = :'brand'::uuid;
@@ -372,10 +374,15 @@ test.describe("F13 Studio", () => {
     // 5. The Account Manager finds it from the menu and records a change, then,
     // after a new internal approval, the client's approval.
     await am.goto("/studio");
+    await am
+      .getByRole("navigation", { name: "Studio views", exact: true })
+      .getByRole("link", { name: "Production board", exact: true })
+      .click();
+    await expect(am).toHaveURL(/\/studio\?tab=board$/);
     await expect(
       am
         .getByRole("navigation", { name: "Main", exact: true })
-        .getByRole("link", { name: "Studio", exact: true }),
+        .getByRole("link", { name: "Kiganto Studio", exact: true }),
     ).toBeVisible();
     await expect(am.getByRole("link", { name: "New item" })).toHaveCount(0);
     await am.getByRole("link", { name: TITLE, exact: true }).click();
@@ -450,6 +457,78 @@ test.describe("F13 Studio", () => {
         .getByRole("link", { name: TITLE, exact: true }),
     ).toBeVisible();
     await expectNoAxeViolations(lead, "/studio");
+
+    // The overview comes first. A tired ad waits there: the Team Lead accepts
+    // the request and closes it with the finished item, which goes to the team
+    // that asked. Studio reads no ad account, only the ad's name.
+    const wanted = localSql(
+      `with a as (insert into public.ad_accounts (brand_id, platform, external_id, name, connection_status)
+                  values (:'brand'::uuid, 'meta', '5858585858', 'E2E58 account', 'connected') returning id),
+            c as (insert into public.ad_creatives (ad_account_id, external_ad_id, name, format, status, fatigued)
+                  select id, '5859', 'E2E58 tired reel', 'video', 'active', true from a returning id)
+       insert into public.handoffs (from_department_id, to_department_id, brand_id, requested_by, due_on, status, ad_creative_id)
+       select f.id, t.id, :'brand'::uuid, :'am'::uuid, :'due'::date, 'requested', c.id
+       from c, public.departments f, public.departments t where f.code = 'social_media' and t.code = 'studio'
+       returning id;`,
+      { brand: BRAND.id, am: AM.person, due },
+    ).match(/[0-9a-f-]{36}/)![0];
+    await lead.goto("/studio");
+    const asked = lead.locator(`[data-replacement="${wanted}"]`);
+    await expect(
+      asked.getByRole("link", { name: `${BRAND.name}: E2E58 tired reel` }),
+    ).toHaveAttribute("href", `/handoffs/${wanted}`);
+    await expect(
+      lead.getByText(/^A tired ad is replaced within \d+ working days?/),
+    ).toBeVisible();
+    await expect(
+      lead.getByRole("heading", { level: 2, name: "Packages by brand" }),
+    ).toBeVisible();
+    await asked.getByRole("button", { name: /^Accept/ }).click();
+    await expect(asked.getByText("Replacement delivered")).toBeVisible();
+    // The handoff says which ad it is about, and is closed on the Studio page.
+    await lead.goto(`/handoffs/${wanted}`);
+    await expect(
+      lead.getByText(/^Replace the ad E2E58 tired reel\./),
+    ).toBeVisible();
+    await expect(
+      lead.getByRole("button", { name: "Mark done", exact: true }),
+    ).toHaveCount(0);
+    await lead
+      .getByRole("link", { name: /^open the replacement requests/ })
+      .click();
+    await expect(lead).toHaveURL(/\/studio#studio-replacements$/);
+    await asked.getByText("Replacement delivered").click();
+    const deliver = form(lead, "Replacement delivered for E2E58 tired reel");
+    await expectNoAxeViolations(lead, "/studio overview");
+    const finished = deliver.getByLabel("The new ad", { exact: true });
+    await finished.selectOption(id);
+    await deliver
+      .getByRole("button", { name: "Hand over and close", exact: true })
+      .click();
+    await expect(asked).toHaveCount(0);
+    expect(
+      localSql(
+        `select concat_ws(' ', h.status, (select count(*) from public.handoffs x join public.departments d on d.id = x.to_department_id
+                                          where x.studio_item_id = :'item'::uuid and d.code = 'social_media'))
+         from public.handoffs h where h.id = :'id'::uuid;`,
+        { id: wanted, item: id },
+      ),
+    ).toBe("done 1");
+
+    // The ad is asked for again, and stopped meanwhile: the request ends with the reason.
+    const again = localSql(
+      `insert into public.handoffs (from_department_id, to_department_id, brand_id, requested_by, due_on, status, ad_creative_id)
+       select from_department_id, to_department_id, brand_id, requested_by, due_on, 'requested', ad_creative_id
+       from public.handoffs where id = :'id'::uuid returning id;`,
+      { id: wanted },
+    ).match(/[0-9a-f-]{36}/)![0];
+    await lead.goto(`/handoffs/${again}`);
+    const end = form(lead, "No longer needed");
+    await end.getByLabel("Why no new ad is needed").fill("The ad was stopped");
+    await end.getByRole("button", { name: "Close the request" }).click();
+    await expect(
+      lead.getByText("No longer needed: The ad was stopped"),
+    ).toBeVisible();
 
     // 8. The draft note is for the person who edits the list (Q-17).
     await lead.goto("/studio/categories");

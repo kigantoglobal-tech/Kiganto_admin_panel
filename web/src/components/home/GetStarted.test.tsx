@@ -96,6 +96,9 @@ describe("GetStarted (F27 row 8)", () => {
       }),
     ]);
     const section = screen.getByRole("region", { name: "Get started" });
+    // One slim line that opens: the numbers of the page come first.
+    expect(section.querySelector("details")).not.toHaveAttribute("open");
+    expect(within(section).getByText("1 of 3 done")).toBeInTheDocument();
     expect(
       within(section).getByText("0 of 2 required steps done."),
     ).toBeInTheDocument();

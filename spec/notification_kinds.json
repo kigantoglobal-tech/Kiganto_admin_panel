@@ -36,6 +36,24 @@
   "text": "You were @mentioned"
  },
  {
+  "kind": "chat_message",
+  "priority": "normal",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Someone wrote to you, or in a group you are in"
+ },
+ {
+  "kind": "chat_mention",
+  "priority": "high",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "You were @mentioned in a chat"
+ },
+ {
   "kind": "remark_done_check",
   "priority": "high",
   "push": true,

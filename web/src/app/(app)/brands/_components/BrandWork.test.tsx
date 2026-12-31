@@ -211,7 +211,7 @@ describe("Work on this brand", () => {
     });
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(3);
-    expect(within(rows[1]).getByText("Executor")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Employee")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Current")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Farhan T.")).toBeInTheDocument();
     expect(within(rows[2]).queryByText("Current")).not.toBeInTheDocument();

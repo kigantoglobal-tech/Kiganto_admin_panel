@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import Link from "next/link";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -51,9 +52,12 @@ export function LeadsList({
           ? "Handoffs, approvals, alerts, recurring work and KPIs follow the lead."
           : "The Founder and the Business Head set who leads."}
       </p>
-      <ScrollRegion label="Who leads what">
-        <table className="w-full min-w-[36rem] text-[13px]">
-          <thead className="bg-muted/40 text-muted-foreground text-left">
+      <ScrollRegion
+        label="Who leads what"
+        className="bg-card rounded-xl border"
+      >
+        <table className="w-full min-w-[36rem]">
+          <thead>
             <tr>
               {["Unit or department", "Led by", "Last change"].map((h) => (
                 <th key={h} scope="col" className={TH}>
@@ -73,7 +77,6 @@ export function LeadsList({
                 key={`${post.scope}:${post.id}`}
                 data-post={post.id}
                 data-problem={post.problem ? "" : undefined}
-                className="border-t"
               >
                 <td className={TD}>
                   <span
@@ -155,9 +158,9 @@ export async function OnePost({
   role: AppRole;
 }) {
   const back = (
-    <Link href={LEADS} className={`${LINK} text-sm font-medium`}>
+    <BackLink href={LEADS} className={`${LINK} text-sm font-medium`}>
       Back to who leads what
-    </Link>
+    </BackLink>
   );
   if (!post)
     return (

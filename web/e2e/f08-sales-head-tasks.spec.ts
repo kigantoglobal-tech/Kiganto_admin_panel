@@ -13,7 +13,8 @@ import {
 } from "./helpers/local-db";
 
 // F8, Q-50: the Head of Sales gives a task to somebody of another team, changes
-// and cancels it, and sees no other task of that person. Settings and the way
+// and cancels it, and sees no other task of that person; and answers a handoff
+// to Sales Operations. Settings and the way
 // of signing in as f08-tasks.spec.ts. Label e2e81: two people of this file, so
 // that the seeded ones are left alone.
 
@@ -75,6 +76,7 @@ function removePerson(who: Person) {
 function removeTasks() {
   localSql(
     `create temp table e2e81_tasks as select id from public.tasks where assignee_id in (:'head', :'worker') or assigned_by = :'head';
+     delete from public.handoffs where requested_by in (:'head', :'worker');
      delete from public.task_events where task_id in (select id from e2e81_tasks);
      delete from public.tasks where id in (select id from e2e81_tasks);
      delete from public.notifications where recipient_id in (:'head', :'worker') or actor_id in (:'head', :'worker');`,
@@ -204,5 +206,47 @@ test.describe("F8: the Head of Sales gives tasks (Q-50)", () => {
         { title: TITLE },
       ),
     ).toBe("cancelled high seo");
+  });
+
+  test("answers a handoff to Sales Operations, with the task for one of their people", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    removePerson(HEAD);
+    addPerson(HEAD);
+    const id = localSql(
+      `insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, status)
+       select p.department_id, d.id, p.id, current_date + 5, 'requested'
+       from public.people p, public.departments d where p.id = :'worker' and d.code = 'sales_ops'
+       returning id;`,
+      { worker: WORKER.person },
+    ).split("\n")[0];
+    await signIn(page, request, HEAD);
+
+    await page.goto("/handoffs?side=incoming");
+    await expect(page.locator(`a[href="/handoffs/${id}"]`)).not.toHaveCount(0);
+    await page.goto(`/handoffs/${id}`);
+    const form = page.getByRole("form", { name: "Move the handoff" });
+    const who = form.getByLabel("Who does it");
+    // Only the people of the two departments.
+    await expect(
+      who.locator("option", { hasText: WORKER.display }),
+    ).toHaveCount(0);
+    await who.selectOption({ label: HEAD.display });
+    await form.getByLabel("Task title").fill("E2E81 check the lead list");
+    await expectNoAxeViolations(page, "/handoffs/[id] for the Head of Sales");
+    await form.getByRole("button", { name: "Accept" }).click();
+    await expect
+      .poll(() =>
+        localSql(
+          `select h.status || ' ' || d.code || ' ' || (h.accepted_by = :'head') || ' ' || (t.assignee_id = :'head')
+           from public.handoffs h join public.tasks t on t.id = h.task_id
+           join public.departments d on d.id = t.department_id where h.id = :'id';`,
+          { id, head: HEAD.person },
+        ),
+      )
+      .toBe("accepted sales_ops true true");
+    await expect(page.getByRole("button", { name: "Mark done" })).toBeVisible();
   });
 });

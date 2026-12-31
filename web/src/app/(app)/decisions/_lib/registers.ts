@@ -198,6 +198,10 @@ const KNOWN: readonly [RegExp, string][] = [
     /choose somebody who works here/,
     "This person has left. Choose somebody who works here.",
   ],
+  [
+    /choose somebody of Sales or Sales Operations/,
+    "Choose somebody of Sales or Sales Operations: the task of this handoff is for them.",
+  ],
   [/this handoff is closed/, "This handoff is closed already."],
   [
     /only the receiving side accepts a handoff|no handoff you can accept/,

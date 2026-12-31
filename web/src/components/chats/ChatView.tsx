@@ -56,6 +56,7 @@ import {
   mergeMessages,
   quoteOf,
 } from "./model";
+import { changeUnsent, type Unsent, useUnsent } from "./unsent";
 import { useChatNews } from "./useChatNews";
 
 interface Shown {
@@ -67,12 +68,6 @@ interface Shown {
   names: ReadonlyMap<string, PersonInfo>;
   /** Messages that are answered here and lie further back. */
   quoted: ReadonlyMap<string, ChatMessage>;
-}
-
-interface Pending extends NewMessage {
-  id: string;
-  replyTo: string | null;
-  failed: boolean;
 }
 
 /** This many pixels from the end still counts as reading the newest message. */
@@ -120,12 +115,17 @@ export function ChatView({
   // In a window, a group made from here takes the place of this chat.
   const id = other ?? chatId;
   const show = onOpen ?? setOther;
+  const pending = useUnsent(me, id);
+  const setPending = useCallback(
+    (change: Parameters<typeof changeUnsent>[2]) =>
+      changeUnsent(me, id, change),
+    [me, id],
+  );
 
   const [data, setData] = useState<Shown | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed" | "gone">(
     "loading",
   );
-  const [pending, setPending] = useState<Pending[]>([]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [changing, setChanging] = useState<{
     id: string;
@@ -197,6 +197,7 @@ export function ChatView({
           // Not there, or not in it (any more): nothing of it stays on the screen.
           shown.current = null;
           setData(null);
+          setPending(() => []);
           setState("gone");
           return;
         }
@@ -222,7 +223,7 @@ export function ChatView({
         // Read while it is looked at; in a tab behind others it stays unread, so the phone still tells.
         if (
           document.visibilityState === "visible" &&
-          (!before || chat.unread > 0)
+          (!before || chat.unread > 0 || chat.called)
         )
           await markChatRead(id, page.messages.at(-1)?.created_at ?? null);
       });
@@ -230,7 +231,7 @@ export function ChatView({
       setState(shown.current ? "ready" : "failed");
       setStale(shown.current !== null);
     }
-  }, [id, chatId, messageId, inTurn, put]);
+  }, [id, chatId, messageId, inTurn, put, setPending]);
 
   useEffect(() => {
     // Loading from the database is the external system here; state is set when it answers.
@@ -310,8 +311,8 @@ export function ChatView({
     input.current?.focus({ preventScroll: true });
   }, [ready, input]);
 
-  async function send(message: NewMessage, again?: Pending) {
-    const item: Pending = again
+  async function send(message: NewMessage, again?: Unsent) {
+    const item: Unsent = again
       ? { ...again, failed: false }
       : {
           ...message,
@@ -344,29 +345,39 @@ export function ChatView({
     }
   }
 
-  const people = data?.people;
-  const io = useMemo<MessageIO<ChatMessage>>(() => {
-    const others =
-      data?.chat.kind === "group"
-        ? (people ?? []).filter((p) => p.here && p.id !== me)
-        : [];
-    return {
+  // The same from one hint to the next, and always about who is in it now: a
+  // message that comes in does not move the choice in an open list of names.
+  const io = useMemo<MessageIO<ChatMessage>>(
+    () => ({
       // In a chat of two there is nobody to name: the other one is told anyway.
-      find: async (query) =>
-        others
-          .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
+      find: async (query) => {
+        const now = shown.current;
+        if (now?.chat.kind !== "group") return [];
+        const word = query.toLowerCase();
+        return now.people
+          .filter(
+            (p) => p.here && p.id !== me && p.name.toLowerCase().includes(word),
+          )
           .slice(0, 8)
           .map((p) => ({
             id: p.id,
             name: p.name,
             roleLabel: p.about,
             canSee: true,
-          })),
-      check: async (asked) => answersFor(people ?? [], asked),
+          }));
+      },
+      check: async (asked) =>
+        answersFor(
+          shown.current?.people ?? [],
+          shown.current?.names ?? new Map(),
+          asked,
+        ),
+      refusal: (who) => `${who} is not in this chat`,
       edit: editChatMessage,
       remove: removeChatMessage,
-    };
-  }, [people, me, data?.chat.kind]);
+    }),
+    [me],
+  );
 
   function changed(row: ChatMessage) {
     setChanging(null);
@@ -688,7 +699,7 @@ function Line({
     );
   if (item.kind === "system")
     return (
-      <li className="text-muted-foreground my-1 text-center text-xs">
+      <li className="text-muted-foreground my-1 text-center text-xs wrap-anywhere">
         {item.text} <span className="text-tertiary">{item.time}</span>
       </li>
     );

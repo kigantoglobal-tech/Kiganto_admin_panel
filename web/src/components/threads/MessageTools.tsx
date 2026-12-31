@@ -48,6 +48,8 @@ export type EditableMessage = Pick<
 export interface MessageIO<M> {
   find: FindPeople;
   check: (people: readonly string[]) => Promise<MentionAnswer[]>;
+  /** Why somebody cannot be named here. */
+  refusal: (name: string) => string;
   edit: (input: {
     id: string;
     body: string;
@@ -65,6 +67,7 @@ export function remarkIO(
   return {
     find: (query) => findForRecord(chat, viewerId, query),
     check: (people) => mentionCheck(chat.key, chat.meta.pageKey, people),
+    refusal: cannotSeeLine,
     edit: editMessage,
     remove: removeMessage,
   };
@@ -168,7 +171,7 @@ export function EditForm<M>({
       const added = picker.mentions.filter((pid) => !before.includes(pid));
       const refused = (await io.check(added)).find((a) => !a.canSee);
       if (refused) {
-        setError(cannotSeeLine(refused.name || "That person"));
+        setError(io.refusal(refused.name || "That person"));
         return;
       }
       const row = await io.edit({

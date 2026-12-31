@@ -65,7 +65,11 @@ export function ChatDetails({
     people: ChatPerson[];
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  /** `seen`: the name the form was opened on; another one only by the person's choice. */
+  const [renaming, setRenaming] = useState<{
+    text: string;
+    seen: string;
+  } | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [task, setTask] = useState<PeopleTask | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,6 +110,8 @@ export function ChatDetails({
       setError(
         e instanceof ChatsError ? e.message : "That did not work. Try again.",
       );
+      // It may have been refused for what changed meanwhile.
+      setAgain((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -157,7 +163,7 @@ export function ChatDetails({
             onSubmit={(event) => {
               event.preventDefault();
               void run(
-                () => renameChat(chatId, renaming),
+                () => renameChat(chatId, renaming.text, renaming.seen),
                 "The name was changed.",
               );
             }}
@@ -167,11 +173,11 @@ export function ChatDetails({
               <input
                 autoFocus
                 required
-                value={renaming}
+                value={renaming.text}
                 maxLength={GROUP_NAME_MAX}
                 autoComplete="off"
                 onChange={(event) => {
-                  setRenaming(event.target.value);
+                  setRenaming({ ...renaming, text: event.target.value });
                   setError(null);
                 }}
                 onKeyDown={(event) => {
@@ -183,11 +189,40 @@ export function ChatDetails({
                 className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-lg border px-3 text-sm outline-none focus-visible:ring-3"
               />
             </label>
+            {chat.name !== renaming.seen ? (
+              <div className="bg-surface-2 space-y-2 rounded-md border p-2 text-xs">
+                <p role="status" className="wrap-anywhere">
+                  The group was renamed meanwhile. It is now called{" "}
+                  <span className="font-medium">{chat.name}</span>.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setRenaming(null)}
+                  >
+                    Take that name
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setError(null);
+                      setRenaming({ ...renaming, seen: chat.name });
+                    }}
+                  >
+                    Keep mine
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <div className="flex gap-2">
               <Button
                 type="submit"
                 size="sm"
-                disabled={busy || renaming.trim() === ""}
+                disabled={busy || renaming.text.trim() === ""}
               >
                 {busy ? "Saving…" : "Save"}
               </Button>
@@ -209,7 +244,7 @@ export function ChatDetails({
               variant="outline"
               onClick={() => {
                 setError(null);
-                setRenaming(chat.name);
+                setRenaming({ text: chat.name, seen: chat.name });
               }}
             >
               Rename

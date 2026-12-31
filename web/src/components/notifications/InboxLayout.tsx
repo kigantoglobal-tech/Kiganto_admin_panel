@@ -7,6 +7,7 @@ import { ChatDetails } from "@/components/chats/ChatDetails";
 import { ChatView } from "@/components/chats/ChatView";
 import type { OpenChat } from "@/components/chats/ChatWindow";
 import {
+  CHAT_LIST,
   loadChats,
   markChatRead,
   markChatUnread,
@@ -19,6 +20,7 @@ import {
   type ChatSummary,
 } from "@/components/chats/model";
 import { PeopleDialog } from "@/components/chats/PeopleDialog";
+import { useUnsentChats } from "@/components/chats/unsent";
 import { useChatNews } from "@/components/chats/useChatNews";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -95,13 +97,14 @@ function keepAddress(chatId: string | null) {
     window.history.replaceState(null, "", next);
 }
 
-function ChatsMissing({ onRetry }: { onRetry: () => void }) {
+/** One of the two halves of the list could not be read: the other one stands, and this says so. */
+function Missing({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <p
       role="status"
       className="flex flex-wrap items-center gap-x-2 border-t px-4 py-2 text-xs"
     >
-      Your chats with colleagues could not be loaded.
+      {what} could not be loaded.
       <button
         type="button"
         onClick={onRetry}
@@ -173,6 +176,8 @@ export function InboxLayout({
   const [person, setPerson] = useState<OpenChat | null>(null);
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [chatsFailed, setChatsFailed] = useState(false);
+  const [chatsCut, setChatsCut] = useState(false);
+  const unsent = useUnsentChats(me);
   const [starting, setStarting] = useState(false);
   const newChatRef = useRef<HTMLButtonElement | null>(null);
   const chatNews = useChatNews(me);
@@ -269,9 +274,10 @@ export function InboxLayout({
     chatRead.current += 1;
     const turn = chatRead.current;
     try {
-      const next = await loadChats();
+      const { chats: next, cut } = await loadChats();
       if (turn !== chatRead.current) return;
       setChats(next);
+      setChatsCut(cut);
       setChatsFailed(false);
       const ids = new Set(next.map((c) => c.id));
       setReadLocally((s) => new Set([...s].filter((id) => !ids.has(id))));
@@ -341,19 +347,18 @@ export function InboxLayout({
   }, [query]);
 
   const allRows = useMemo(() => {
-    if (!data) return [];
     const effective = new Map(unread);
     for (const tid of readLocally) effective.delete(tid);
     return sortInboxRows<ListRow>([
       ...buildInboxRows({
-        threads: data.threads,
-        raised: data.raised,
-        latest: data.latest,
+        threads: data?.threads ?? [],
+        raised: data?.raised ?? new Set(),
+        latest: data?.latest ?? new Map(),
         unreadByThread: effective,
         meId: me,
       }),
       ...(chats ?? []).map((c) =>
-        chatRow(readLocally.has(c.id) ? { ...c, unread: 0 } : c),
+        chatRow(readLocally.has(c.id) ? { ...c, unread: 0, called: false } : c),
       ),
     ]);
   }, [data, chats, unread, readLocally, me]);
@@ -682,9 +687,15 @@ export function InboxLayout({
   }
 
   // G-10: no counts until they are known, and "could not be loaded" when they are not.
+  const remarksMissing = failed && !data;
+  const chatsMissing = chatsFailed && !chats;
   const countsFailed =
-    (failed && !data) || (notifications.failed && !notifications.loaded);
-  const countsReady = data !== null && notifications.loaded;
+    remarksMissing ||
+    chatsMissing ||
+    (notifications.failed && !notifications.loaded);
+  const countsReady = data !== null && chats !== null && notifications.loaded;
+  /** Neither here nor failed: nothing is said about how many there are. */
+  const listComing = (!data && !failed) || (!chats && !chatsFailed);
 
   const showDetails = wide && details && paneOpen && tab === "chats";
   const showList = !phone || !paneOpen || tab !== "chats";
@@ -760,7 +771,7 @@ export function InboxLayout({
             >
               {(
                 [
-                  ["chats", "Chats", unreadChats],
+                  ["chats", "Chats", data && chats ? unreadChats : 0],
                   ["updates", "Updates", unreadUpdates],
                   ["alerts", "Alerts", alerts.open],
                 ] as const
@@ -813,18 +824,21 @@ export function InboxLayout({
                     onSnooze={setSnoozing}
                   />
                 )
-              ) : failed && !data ? (
-                <div className="p-3">
-                  <ErrorState
-                    title="Your conversations could not be loaded"
-                    description="Your remarks are safe. Try again in a moment."
-                    retry={() => void load()}
-                  />
-                </div>
-              ) : !data ? (
+              ) : listComing ? (
                 <p className="text-muted-foreground p-4 text-sm" role="status">
                   Loading conversations…
                 </p>
+              ) : allRows.length === 0 && (remarksMissing || chatsMissing) ? (
+                <div className="p-3">
+                  <ErrorState
+                    title="Your conversations could not be loaded"
+                    description="Your chats and remarks are safe. Try again in a moment."
+                    retry={() => {
+                      void load();
+                      void loadPeople();
+                    }}
+                  />
+                </div>
               ) : allRows.length === 0 ? (
                 <div className="p-3">
                   <EmptyState
@@ -836,9 +850,6 @@ export function InboxLayout({
                     records you can open show here too: start one from any
                     record with the remarks button.
                   </EmptyState>
-                  {chatsFailed ? (
-                    <ChatsMissing onRetry={() => void loadPeople()} />
-                  ) : null}
                 </div>
               ) : (
                 <>
@@ -855,12 +866,25 @@ export function InboxLayout({
                     onOpen={(row) => void openConversation(row)}
                     names={names}
                     meId={me}
+                    unsent={unsent}
                     searching={searching}
                   />
                   {chatsFailed ? (
-                    <ChatsMissing onRetry={() => void loadPeople()} />
+                    <Missing
+                      what="Your chats with colleagues"
+                      onRetry={() => void loadPeople()}
+                    />
                   ) : null}
-                  {data.cut ? <CutNote /> : null}
+                  {remarksMissing ? (
+                    <Missing what="Your remarks" onRetry={() => void load()} />
+                  ) : null}
+                  {data?.cut ? <CutNote /> : null}
+                  {chatsCut ? (
+                    <p className="text-muted-foreground px-3 py-2 text-xs">
+                      Only the {CHAT_LIST} chats with the newest messages are
+                      listed. New chat opens an older one with a colleague.
+                    </p>
+                  ) : null}
                 </>
               )}
             </div>

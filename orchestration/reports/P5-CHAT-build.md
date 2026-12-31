@@ -80,3 +80,34 @@ attachment-check handler.test.ts under Node with a shim (no Deno here): 13 of 13
 - `web/src/types/database.ts`: the three tables, two enums and 17 functions were added by hand; regenerate it.
 - On the real project the edge function `attachment-check` must be deployed again with the migration, else files in chats are refused.
 - Whoever runs the database server can read chats there, as every table. The panel shows them to nobody else.
+
+# Round 2 (after P5-CHAT-review.md: FAIL)
+
+The migration file itself was changed (it is installed nowhere). Each fix has a test that was seen to fail without it: the database ones by taking the fix out in a transaction, the web ones by taking it out of the file and running the tests.
+
+| # | Fix | Test that fails without it |
+|---|---|---|
+| 1 High | `attachment-check/index.ts` takes the kind from the path, for the read and the write. My mistake in round 1: I changed and tested `handler.ts` only | `attachment-check/index.test.ts`, new: the real `index.ts` on a stand-in Data API and Storage; both kinds, bytes that do not match, a row of the other kind, a file of a chat of others: 6 of 6, without the fix 2 of 6. e2e: a PDF is sent in a chat and opened by the other person |
+| 2 Medium | `delivery.recent_to` and `recent_by` leave chats out; chats have limits of their own (`delivery.chat_pushes`): 30 an hour one to one, 60 an hour to one, 600 an hour and 3,000 a day from one | `chats/02` 14 to 21: after 120 chat pushes a task still goes; and the other way round |
+| 3 Medium | `mark_chats_read` goes by the message of a notice; `my_chats.called` says that a notice is unread, so the open chat marks it and the list counts it | `chats/02` 6 to 13; `ChatView.test`, `model.test` |
+| 4 Low | done in c42fd88f | – |
+| 5 Low | a correction tells only who was not told of this message | `chats/02` 2 to 5 |
+| 6 Low | the author is asked for again behind the lock of the chat | `chats/02` 26 (a trigger removes the author at that moment; not two real sessions) |
+| 7 Low | `rename_chat` takes the name the form was opened on; the form shows both names, with Take that name and Keep mine | `chats/02` 22, 23; `ChatView.test` |
+| 8 Low | see below | |
+
+The eight small points: nothing is said about counts or "No conversations yet" until both halves of the list answered; a half that fails does not hide the other; "Only the 300 chats ..." when there are more; a message that failed is kept when another chat is opened (`chats/unsent.ts`, in memory, own person only, gone with the sign-out) and the list says "Not sent"; marks that hide or turn the text around are taken out of a group name, and a name with nothing to see is refused (the joiners of Indian scripts stay); long names wrap; "... is not in this chat"; the choice in the "@" list stays when a message comes in. Tests in `inbox-look.test`, `ChatView.test`, `chats/02` 24 and 25; 11 of 11 web changes taken out were noticed.
+
+With the **old** function deployed, files on remarks go on working after the migration (the review's table; the migration does not touch their path), files in chats are refused. docs/12 part 8 says that the two belong together.
+
+## Commands and output
+
+```
+kdb.sh up chat; kdb.sh test chat (26 files: chats, delivery, notifications, threads, rls/01 and 03, access/06, helpers/00, schema/01, triggers/audit)
+kdb summary: files=26 tests=1189 failed_files=0
+index.test.ts and handler.test.ts under Node with shims (no Deno here): 6 of 6, 13 of 13
+web: 308 files, 4747 tests passed; typecheck ok; lint 0 errors, 6 warnings (older files); format:check ok; build ok
+scripts/workflows.test.mjs: 9 of 9        spec.py: no diff
+```
+
+Not run here: `kdb.sh all`, `deno check` and `deno test` (ci.yml now runs `index.test.ts` with `--allow-read --allow-env`, without network), Playwright. `web/src/types/database.ts` got `called` and `p_seen` by hand.

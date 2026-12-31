@@ -187,8 +187,9 @@ jobs:
       - name: Type-check and test attachment-check (mocked, no network calls from the tests; reads its own index.ts)
         working-directory: supabase/functions/attachment-check
         run: |
-          deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
+          deno check index.ts handler.ts handler.test.ts index.test.ts ../_shared/sniff.ts
           deno test --allow-read=. handler.test.ts
+          deno test --allow-read --allow-env index.test.ts
 
   # Four machines side by side, each with a database of its own: the pgTAP files, and the browser tests in three parts
   # (scripts/e2e-part.mjs). One after the other they took over 20 minutes.

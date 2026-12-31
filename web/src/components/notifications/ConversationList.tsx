@@ -52,6 +52,7 @@ export function ConversationList({
   onOpen,
   names,
   meId,
+  unsent,
   searching,
 }: {
   rows: readonly ListRow[];
@@ -66,6 +67,8 @@ export function ConversationList({
   onOpen: (row: ListRow) => void;
   names: ReadonlyMap<string, string>;
   meId: string;
+  /** Chats with a message that did not arrive. */
+  unsent: ReadonlySet<string>;
   searching: boolean;
 }) {
   return (
@@ -221,6 +224,11 @@ export function ConversationList({
                             />
                             <span className="sr-only">Muted. </span>
                           </>
+                        ) : null}
+                        {unsent.has(row.chat.id) ? (
+                          <span className="text-destructive shrink-0 font-medium">
+                            Not sent
+                          </span>
                         ) : null}
                         <span className="truncate">{chatAbout(row.chat)}</span>
                       </span>

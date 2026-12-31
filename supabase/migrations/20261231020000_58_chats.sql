@@ -16,7 +16,7 @@
 --   J. The audit log leaves the three tables out
 --
 -- Changed outside its own objects, in place: threads.person_sees, delivery.plan, private.person_hint,
--- private.guard_attachment_insert, audit.excluded_tables, attachments_select and _insert; and the notification kinds block.
+-- delivery.recent_to and recent_by, private.guard_attachment_insert, audit.excluded_tables, attachments_select and _insert; and the notification kinds block.
 create function pg_temp.patch_chats(p_fn regprocedure, p_old text, p_new text) returns void language plpgsql as $$
 declare
   v_def text := pg_get_functiondef(p_fn);
@@ -352,6 +352,10 @@ begin
   end if;
   if tg_op = 'INSERT' then
     update public.chats set last_message_at = greatest(last_message_at, new.created_at) where id = new.chat_id returning * into c;
+    -- It may have waited there for the owner, who removed its author meanwhile: asked again behind the lock.
+    if public.current_person_id() = new.author_id and not public.can_see_chat(new.chat_id) then
+      raise exception using errcode = '42501', message = 'This chat is not there, or you are not in it';
+    end if;
   else
     if old.removed_at is not null or (new.removed_at is null and new.body is not distinct from old.body) then
       return null;
@@ -380,8 +384,12 @@ begin
   v_name := coalesce(threads.person_name(new.author_id), 'Someone');
   v_where := case when c.kind = 'group' then ' in ' || c.name else '' end;
   if tg_op = 'UPDATE' then
-    -- Who a correction names for the first time.
-    v_named := array(select m from unnest(v_named) m where m <> all (coalesce(old.mentions, '{}'::uuid[])));
+    -- Who a correction names, and who was not told of this message yet (as on remarks).
+    v_named := array(select m from unnest(v_named) m
+                     where m <> all (coalesce(old.mentions, '{}'::uuid[]))
+                       and not exists (select 1 from public.notifications n
+                                       where n.recipient_id = m and n.record_type = 'chat' and n.record_id = c.id
+                                         and n.link_query = 'chat=' || c.id || '&msg=' || new.id));
   else
     perform private.tell_chat(c.id, new.id, 'chat_message',
       array(select m.person_id from public.chat_members m
@@ -402,12 +410,15 @@ create function private.chat_line(p_chat_id uuid, p_event text, p_text text) ret
   values (p_chat_id, public.current_person_id(), p_text || case when right(p_text, 1) = '.' then '' else '.' end, 'system', p_event);
 $$;
 
+-- The name also stands in lists and on phones: without marks that turn the text around or show nothing, and with something
+-- to see in it. The two joiners stay: Indian scripts need them inside a word.
 create function private.chat_name(p_name text) returns text
   language plpgsql immutable set search_path = public, pg_temp as $$
 declare
-  v text := btrim(regexp_replace(coalesce(p_name, ''), '[[:space:][:cntrl:]]+', ' ', 'g'));
+  v text := regexp_replace(coalesce(p_name, ''), '[\u00AD\u034F\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\U000E0000-\U000E007F]', '', 'g');
 begin
-  if length(v) not between 1 and 80 then
+  v := btrim(regexp_replace(v, '[[:space:][:cntrl:]\u00A0\u115F\u1160\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u3000\u3164\uFFA0]+', ' ', 'g'));
+  if length(v) not between 1 and 80 or regexp_replace(v, '[ \u200C\u200D\uFE00-\uFE0F]', '', 'g') = '' then
     raise exception using errcode = '22023', message = 'A group needs a name of 1 to 80 characters';
   end if;
   return v;
@@ -533,7 +544,8 @@ begin
   return c.name;
 end $$;
 
-create function public.rename_chat(p_chat_id uuid, p_name text) returns void
+-- p_seen: the name the form was opened on, so an old form does not write over a newer name.
+create function public.rename_chat(p_chat_id uuid, p_name text, p_seen text) returns void
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_old text := private.my_group(p_chat_id, true);
@@ -541,6 +553,9 @@ declare
 begin
   if v_new = v_old then
     return;
+  end if;
+  if p_seen is distinct from v_old then
+    raise exception using errcode = '22023', message = format('The group was renamed to %s meanwhile, so your name was not saved', v_old);
   end if;
   update public.chats set name = v_new where id = p_chat_id;
   perform private.chat_line(p_chat_id, 'renamed', format('%s renamed the group to %s', threads.person_name(public.current_person_id()), v_new));
@@ -635,6 +650,7 @@ begin
 end $$;
 
 -- Read up to a moment: the newest message on the screen, so one that came meanwhile stays unread. No ids: all of them.
+-- A notice goes by its message: a correction that names somebody makes one later than the message is.
 -- Nothing is written, and so nothing is announced, when there is nothing new to read.
 create function public.mark_chats_read(p_chat_ids uuid[] default null, p_upto timestamptz default null) returns int
   language plpgsql security definer set search_path = public, pg_temp as $$
@@ -656,7 +672,10 @@ begin
                                                   and x.created_at > m.last_read_at and x.created_at <= v_upto));
   get diagnostics v_n = row_count;
   update public.notifications n set read_at = now(), seen_at = coalesce(n.seen_at, now())
-  where n.recipient_id = me and n.record_type = 'chat' and n.read_at is null and n.created_at <= v_upto
+  where n.recipient_id = me and n.record_type = 'chat' and n.read_at is null
+    and (n.created_at <= v_upto
+         or exists (select 1 from public.chat_messages x
+                    where x.chat_id = n.record_id and x.id = substring(n.link_query from 'msg=([0-9a-f-]{36})$')::uuid and x.created_at <= v_upto))
     and (p_chat_ids is null or n.record_id = any (p_chat_ids));
   return v_n;
 end $$;
@@ -687,14 +706,16 @@ begin
 end $$;
 
 -- The list of the Inbox: my chats, newest first; one of them with p_chat_id. A direct chat nobody wrote in is only in the list
--- of who opened it. unread counts to 100. A group somebody was added to counts as one until they have opened it.
+-- of who opened it. unread counts to 100. A group somebody was added to counts as one until they have opened it. called: a notice of it is unread
+-- (in a muted chat a mention), also when no message is: a correction that names me.
 create function public.my_chats(p_chat_id uuid default null, p_limit int default 300)
-  returns table (id uuid, kind public.chat_kind, name text, muted boolean, is_owner boolean, member_count int, unread int, last_read_at timestamptz,
+  returns table (id uuid, kind public.chat_kind, name text, muted boolean, is_owner boolean, member_count int, unread int, called boolean, last_read_at timestamptz,
                  last_at timestamptz, last_author_id uuid, last_author text, last_body text, last_removed boolean,
                  person_id uuid, person_role public.app_role, person_department text, person_avatar text, person_here boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
   select c.id, c.kind, coalesce(c.name, o.name), m.muted, coalesce(c.kind = 'group' and private.chat_owner(c.id) = m.person_id, false),
-         n.members, case when m.last_read_at is null and c.kind = 'group' then greatest(u.unread, 1) else u.unread end, m.last_read_at,
+         n.members, case when m.last_read_at is null and c.kind = 'group' then greatest(u.unread, 1) else u.unread end,
+         coalesce(t.mention or t.unread and not m.muted, false), m.last_read_at,
          coalesce(c.last_message_at, c.created_at), l.author_id, threads.person_name(l.author_id), left(l.body, 200), l.removed_at is not null,
          o.id, o.role, o.department, o.avatar_url, o.here
   from public.chat_members m
@@ -708,6 +729,10 @@ create function public.my_chats(p_chat_id uuid default null, p_limit int default
       where x.chat_id = c.id and x.kind = 'message' and x.removed_at is null and x.author_id <> m.person_id
         and x.created_at > coalesce(m.last_read_at, case when c.kind = 'group' then m.joined_at else '-infinity' end)
       limit 100) x) u
+  left join (
+    select n.record_id, true as unread, bool_or(n.kind = 'chat_mention') as mention from public.notifications n
+    where n.recipient_id = public.current_person_id() and n.record_type = 'chat' and n.read_at is null and n.done_at is null
+    group by 1) t on t.record_id = c.id
   left join lateral (
     select x.author_id, x.body, x.removed_at from public.chat_messages x
     where x.chat_id = c.id and x.kind = 'message' order by x.created_at desc, x.id desc limit 1) l on true
@@ -812,6 +837,40 @@ select pg_temp.patch_chats('delivery.plan(public.notifications,text,timestamptz)
   end if;
   if p_channel = ''push'' then
 ');
+
+-- The limits on what goes to phones. One message in a group is a push to each of its people, so chats have limits of their
+-- own and count nowhere else: neither do they use up the pushes about remarks, tasks and approvals, nor the other way round.
+-- 30 an hour from one person to one other, 60 an hour to one person, and 600 an hour and 3,000 a day from one person:
+-- six rounds an hour in a group of 100.
+create function delivery.chat_pushes(p_self uuid, p_now timestamptz, p_window interval, p_to uuid default null, p_by uuid default null) returns int
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*)::int from public.notifications m
+  where m.record_type = 'chat' and m.id <> p_self and (p_to is null or m.recipient_id = p_to) and (p_by is null or m.actor_id = p_by)
+    and (p_to is not null or p_by is not null)
+    and m.created_at > p_now - p_window - interval '8 days' and m.created_at <= p_now
+    and (m.push_state = 'sending' or m.push_sent_at > p_now - p_window);
+$$;
+comment on function delivery.chat_pushes(uuid, timestamptz, interval, uuid, uuid) is
+  'P5-CHAT: pushes about chats to a person, from a person, or both, in the time before p_now, but for p_self.';
+select pg_temp.patch_chats('delivery.recent_to(text,uuid,uuid,timestamptz,text,boolean,uuid)', 'and (p_group is null or m.group_key = p_group)',
+  'and case when p_group is null then m.record_type is distinct from ''chat'' else m.group_key = p_group end');
+select pg_temp.patch_chats('delivery.recent_by(text,uuid,uuid,timestamptz,interval)', 'where m.actor_id = p_actor and m.id <> p_self',
+  'where m.actor_id = p_actor and m.id <> p_self and m.record_type is distinct from ''chat''');
+select pg_temp.patch_chats('delivery.plan(public.notifications,text,timestamptz)', '  -- P5-T01 (M-2): the ceiling holds back what people write.',
+'  if p_n.record_type = ''chat'' then
+    if delivery.chat_pushes(p_n.id, p_now, interval ''1 hour'', p_n.recipient_id) >= 60
+       or delivery.chat_pushes(p_n.id, p_now, interval ''1 hour'', p_n.recipient_id, p_n.actor_id) >= 30 then
+      o_detail := ''rate_limited'';
+    elsif delivery.chat_pushes(p_n.id, p_now, interval ''1 hour'', null, p_n.actor_id) >= 600
+       or delivery.chat_pushes(p_n.id, p_now, interval ''24 hours'', null, p_n.actor_id) >= 3000 then
+      o_detail := ''actor_limited'';
+    else
+      o_action := ''send'';
+      o_detail := null;
+    end if;
+    return;
+  end if;
+  -- P5-T01 (M-2): the ceiling holds back what people write.');
 
 -- BEGIN spec/notification_kinds.sql
 -- Generated by spec/spec.py from NOTIFS. Do not edit by hand. A migration copies this file verbatim;
@@ -943,6 +1002,7 @@ begin
                                'out_of_chat', 'hint_chat_messages', 'hint_chat_members') loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
+  revoke all on function delivery.chat_pushes(uuid, timestamptz, interval, uuid, uuid) from public, anon, authenticated, service_role;
   for f in select p.oid::regprocedure from pg_proc p
            where p.pronamespace = 'public'::regnamespace
              and p.proname in ('can_see_chat', 'can_write_chat', 'start_direct_chat', 'start_group_chat', 'rename_chat', 'add_to_chat', 'remove_from_chat', 'leave_chat',

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadsError } from "@/components/threads/data";
 import { ChatView } from "./ChatView";
 import type { ChatMessage, ChatPerson, ChatSummary } from "./model";
+import { clearUnsent } from "./unsent";
 
 // The chat between people (Q-51) over a stand-in for its reads and writes; what the database refuses is tested in
 // supabase/tests/chats/01_chats.test.sql.
@@ -79,7 +80,8 @@ vi.mock("./data", async (original) => {
       };
       return messages[at];
     },
-    renameChat: (id: string, name: string) => act("rename", id, name),
+    renameChat: (id: string, name: string, seen: string) =>
+      act("rename", id, name, seen),
     removeFromChat: (id: string, person: string) => act("out", id, person),
     leaveChat: (id: string) => act("leave", id),
     muteChat: (id: string, _: string, muted: boolean) => act("mute", id, muted),
@@ -110,6 +112,7 @@ const person = (over: Partial<ChatPerson>): ChatPerson => ({
 
 beforeEach(() => {
   localStorage.clear();
+  clearUnsent();
   read.mockReset();
   calls.mockReset();
   refuse = null;
@@ -121,6 +124,7 @@ beforeEach(() => {
     isOwner: true,
     members: 3,
     unread: 1,
+    called: false,
     lastAt: "2026-12-30T05:00:00Z",
     last: { authorId: "p2", author: "Jai T.", body: "Is the plan ready?" },
     person: null,
@@ -217,6 +221,79 @@ describe("ChatView", () => {
     );
   });
 
+  it("a message that comes in does not move the choice in the list of names", async () => {
+    people.push(person({ id: "p4", name: "Hari S.", about: "Finance" }));
+    await open();
+    fireEvent.change(field(), { target: { value: "@ha", selectionStart: 3 } });
+    await screen.findByRole("option", { name: /Hari S\./ });
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    const chosen = () => screen.getByRole("option", { selected: true });
+    expect(chosen()).toHaveTextContent("Hari S.");
+    messages.push(
+      message({ id: "m2", body: "Hello?", created_at: "2026-12-30T06:00:00Z" }),
+    );
+    people = [...people];
+    act(() => hint("chats"));
+    await screen.findByText("Hello?");
+    // Longer than the list waits before it looks for names again.
+    await act(() => new Promise((done) => setTimeout(done, 250)));
+    expect(chosen()).toHaveTextContent("Hari S.");
+  });
+
+  it("a mention that a correction made is read too, though no message is unread", async () => {
+    chat = { ...chat!, unread: 0 };
+    await open();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    act(() => hint("chats"));
+    await act(() => new Promise((done) => setTimeout(done, 150)));
+    expect(read).toHaveBeenCalledTimes(1);
+    chat = { ...chat!, called: true };
+    act(() => hint("chats"));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+
+  it("a message that failed is still there after another chat was open, and only for its writer", async () => {
+    refuse = "The server did not answer.";
+    const first = render(<ChatView chatId="c1" />);
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(field(), { target: { value: "Do not lose me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("button", { name: "Retry" });
+    first.unmount();
+    refuse = null;
+    await open();
+    expect(screen.getByText("Do not lose me")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(document.querySelector("[data-pending]")).toBeNull(),
+    );
+    expect(calls).toHaveBeenLastCalledWith("send", "Do not lose me", null, []);
+  });
+
+  it("correcting with the name of somebody who just left says that they are not in this chat", async () => {
+    messages = [message({ author_id: ME, body: "Who comes?" })];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Edit your message" }));
+    const form = screen.getByRole("form", { name: "Edit your message" });
+    const text = within(form).getByRole("textbox", { name: "Your message" });
+    fireEvent.change(text, { target: { value: "@ha", selectionStart: 3 } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Harish/ }));
+    people = people.filter((p) => p.id !== "p3");
+    act(() => hint("chats"));
+    await act(() => new Promise((done) => setTimeout(done, 150)));
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Harish T. is not in this chat",
+    );
+  });
+
+  it("a long name without a space wraps in the lines of the group", async () => {
+    const line = `Esha T. renamed the group to ${"x".repeat(80)}.`;
+    messages.push(message({ id: "s1", kind: "system", body: line }));
+    await open();
+    expect(screen.getByText(line).closest("li")).toHaveClass("wrap-anywhere");
+  });
+
   it("a hint brings in what others wrote", async () => {
     await open();
     messages.push(
@@ -287,7 +364,12 @@ describe("its details", () => {
     });
     fireEvent.click(box.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(calls).toHaveBeenCalledWith("rename", "c1", "Diwali 2027"),
+      expect(calls).toHaveBeenCalledWith(
+        "rename",
+        "c1",
+        "Diwali 2027",
+        "Diwali plan",
+      ),
     );
     expect(box.getByRole("button", { name: "Add people" })).toBeInTheDocument();
     fireEvent.click(await box.findByRole("button", { name: "Remove Jai T." }));
@@ -296,6 +378,41 @@ describe("its details", () => {
     ).toBeInTheDocument();
     fireEvent.click(box.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls).toHaveBeenCalledWith("out", "c1", "p2"));
+  });
+
+  it("a form for the name that was opened before another rename shows both, and does not write over it", async () => {
+    const box = await details();
+    fireEvent.click(box.getByRole("button", { name: "Rename" }));
+    fireEvent.change(box.getByRole("textbox", { name: "Group name" }), {
+      target: { value: "Mine" },
+    });
+    chat = { ...chat!, name: "Theirs" };
+    act(() => hint("chats"));
+    expect(await box.findByText("Theirs")).toBeInTheDocument();
+    fireEvent.click(box.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls).toHaveBeenLastCalledWith(
+        "rename",
+        "c1",
+        "Mine",
+        "Diwali plan",
+      ),
+    );
+  });
+
+  it("and keeps mine only when I say so", async () => {
+    const box = await details();
+    fireEvent.click(box.getByRole("button", { name: "Rename" }));
+    fireEvent.change(box.getByRole("textbox", { name: "Group name" }), {
+      target: { value: "Mine" },
+    });
+    chat = { ...chat!, name: "Theirs" };
+    act(() => hint("chats"));
+    fireEvent.click(await box.findByRole("button", { name: "Keep mine" }));
+    fireEvent.click(box.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls).toHaveBeenLastCalledWith("rename", "c1", "Mine", "Theirs"),
+    );
   });
 
   it("a member mutes and leaves, and has no button of the owner", async () => {

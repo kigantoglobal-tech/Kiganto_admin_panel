@@ -131,7 +131,7 @@ export function PendingMessage({
       data-pending={failed ? "failed" : "sending"}
     >
       <div className="max-w-[80%] text-right">
-        <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] whitespace-pre-wrap opacity-60">
+        <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] break-words whitespace-pre-wrap opacity-60">
           {body}
         </div>
         {failed ? (

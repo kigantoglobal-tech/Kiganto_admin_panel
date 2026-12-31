@@ -14026,6 +14026,7 @@ export type Database = {
       my_chats: {
         Args: { p_chat_id?: string; p_limit?: number }
         Returns: {
+          called: boolean
           id: string
           is_owner: boolean
           kind: Database["public"]["Enums"]["chat_kind"]
@@ -14239,7 +14240,7 @@ export type Database = {
         Args: { p_id: string; p_seen: string }
         Returns: undefined
       }
-      rename_chat: { Args: { p_chat_id: string; p_name: string }; Returns: undefined }
+      rename_chat: { Args: { p_chat_id: string; p_name: string; p_seen: string }; Returns: undefined }
       reopen_client_report: {
         Args: { p_report_id: string }
         Returns: undefined

@@ -306,6 +306,8 @@ It worked when: all four jobs of **Deploy production** are green, and the panel'
 
 **What a later deploy changes, and what not.** Names of units, departments, services, KPIs and alert rules come from the code, so a name changed by hand goes back at the next deploy. What people set in the panel stays: settings, alert limits, KPI targets and weights, and role profiles.
 
+**Database and functions go together.** The deploy brings both. If somebody ever installs only the database update by hand, the edge function `attachment-check` has to be deployed right after it: from the update with the chats (`20261231020000_58_chats.sql`) on, it also checks the files that people send in a chat. With the old function files on remarks go on working, but every file in a chat is refused with "could not be checked".
+
 ## Part 9. The first people and the first sign-in
 
 Only people who are in the panel can sign in, and at first nobody is. So the first four are entered in the **SQL Editor** of `kiganto-os-prod`. Replace everything in `<...>`. Do not save the query, and never put it in the repository.

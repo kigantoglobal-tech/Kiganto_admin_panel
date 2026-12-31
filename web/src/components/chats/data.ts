@@ -54,10 +54,23 @@ function fail(error: DbError, fallback: string): never {
   throw new ChatsError(ours ? `${text.replace(/\.$/, "")}.` : fallback);
 }
 
-export async function loadChats(): Promise<ChatSummary[]> {
-  const { data, error } = await db().rpc("my_chats");
+/** Chats in the list of the Inbox, the newest first. */
+export const CHAT_LIST = 300;
+
+/** `cut`: there are older ones, which are not here. */
+export async function loadChats(): Promise<{
+  chats: ChatSummary[];
+  cut: boolean;
+}> {
+  const { data, error } = await db().rpc("my_chats", {
+    p_limit: CHAT_LIST + 1,
+  });
   if (error) fail(null, "Your chats could not be loaded.");
-  return ((data ?? []) as ChatSummaryRow[]).map(summaryOf);
+  const rows = (data ?? []) as ChatSummaryRow[];
+  return {
+    chats: rows.slice(0, CHAT_LIST).map(summaryOf),
+    cut: rows.length > CHAT_LIST,
+  };
 }
 
 /** One chat; null when it is not there or the person is not in it. */
@@ -382,10 +395,16 @@ export async function startGroupChat(
   return data;
 }
 
-export async function renameChat(chatId: string, name: string): Promise<void> {
+/** `seen`: the name the form was opened on. A newer one is not written over. */
+export async function renameChat(
+  chatId: string,
+  name: string,
+  seen: string,
+): Promise<void> {
   const { error } = await db().rpc("rename_chat", {
     p_chat_id: chatId,
     p_name: name,
+    p_seen: seen,
   });
   if (error) fail(error, "The name was not changed. Try again.");
 }
@@ -459,13 +478,15 @@ export async function searchChatMessages(
   return new Set((data ?? []).map((m) => m.chat_id));
 }
 
-/** For the forms shared with remarks: a chat names the people who are in it. */
+/** For the forms shared with remarks: a chat names the people who are in it. `names`: also of who was. */
 export function answersFor(
   people: readonly ChatPerson[],
+  names: ReadonlyMap<string, PersonInfo>,
   asked: readonly string[],
 ): MentionAnswer[] {
-  return asked.map((id) => {
-    const p = people.find((x) => x.id === id && x.here);
-    return { id, name: p?.name ?? "", canSee: p !== undefined };
-  });
+  return asked.map((id) => ({
+    id,
+    name: names.get(id)?.name ?? "",
+    canSee: people.some((p) => p.id === id && p.here),
+  }));
 }

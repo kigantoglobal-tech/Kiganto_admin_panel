@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Browser,
@@ -165,7 +165,7 @@ test.describe("chats between people (Q-51)", () => {
     "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
   // One story of three people, in order.
-  test.describe.configure({ mode: "serial", timeout: 90_000 });
+  test.describe.configure({ mode: "serial", timeout: 120_000 });
 
   test.beforeAll(async ({ browser }, info) => {
     test.setTimeout(180_000);
@@ -226,6 +226,26 @@ test.describe("chats between people (Q-51)", () => {
       { timeout: 15_000 },
     );
     await expectNoAxeViolations(tara.page, "an open chat");
+
+    // A file, with the real Storage and the real attachment-check function: only here is it seen that both know chats.
+    const name = "e2e82-plan.pdf";
+    const content = `%PDF-1.7\n% ${text}\n%%EOF\n`;
+    await chat.locator('input[type="file"]').setInputFiles({
+      name,
+      mimeType: "application/pdf",
+      buffer: Buffer.from(content, "utf8"),
+    });
+    await expect(
+      chat.getByRole("list", { name: "Files to send" }).getByText(name),
+    ).toBeVisible({ timeout: 30_000 });
+    await send(chat, "The plan");
+    const arrived = pane(uma.page).getByRole("button", { name });
+    await expect(arrived).toBeVisible({ timeout: 15_000 });
+    const [download] = await Promise.all([
+      uma.page.waitForEvent("download"),
+      arrived.click(),
+    ]);
+    expect(readFileSync(await download.path(), "utf8")).toBe(content);
     await tara.context.close();
     await uma.context.close();
   });
@@ -302,6 +322,28 @@ test.describe("chats between people (Q-51)", () => {
     ).toBe(true);
     await pane(page).getByRole("button", { name: "Back" }).click();
     await expect(row(page, TARA.name)).toBeFocused();
+
+    // The longest name, without a space, stands in the first line of the group.
+    const dialog = await pick(page, [TARA.name, "Jai T"]);
+    await dialog
+      .getByRole("textbox", { name: "Group name" })
+      .fill("E2E82".padEnd(80, "x"));
+    await dialog.getByRole("button", { name: "Make group" }).click();
+    await expect(pane(page).getByText(/made the group with/)).toBeVisible();
+    await pane(page).getByRole("button", { name: "Details" }).click();
+    await details.getByRole("button", { name: "Rename" }).click();
+    await details
+      .getByRole("textbox", { name: "Group name" })
+      .fill("E2E82".padEnd(80, "y"));
+    await details.getByRole("button", { name: "Save" }).click();
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(pane(page).getByText(/renamed the group to/)).toBeVisible();
+    expect(
+      await pane(page)
+        .getByRole("log")
+        .evaluate((log) => log.scrollWidth <= log.clientWidth),
+      "the messages do not scroll sideways",
+    ).toBe(true);
     await context.close();
   });
 });

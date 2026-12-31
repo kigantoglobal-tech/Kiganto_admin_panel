@@ -37,6 +37,7 @@ const row = {
   is_owner: false,
   member_count: 2,
   unread: 3,
+  called: false,
   last_read_at: "",
   last_at: "2026-12-30T05:00:00Z",
   last_author_id: "p2",
@@ -78,6 +79,12 @@ describe("a chat in the list", () => {
   it("a muted chat counts nothing", () => {
     expect(chatRow(summaryOf(row)).unread).toBe(3);
     expect(chatRow(summaryOf({ ...row, muted: true })).unread).toBe(0);
+  });
+  it("but for a mention, also one that a correction made", () => {
+    const called = { ...row, called: true };
+    expect(chatRow(summaryOf({ ...called, muted: true })).unread).toBe(1);
+    expect(chatRow(summaryOf({ ...called, unread: 0 })).unread).toBe(1);
+    expect(chatRow(summaryOf(called)).unread).toBe(3);
   });
 });
 

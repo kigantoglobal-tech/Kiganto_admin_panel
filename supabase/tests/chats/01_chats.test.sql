@@ -124,14 +124,14 @@ select is(pg_temp.matrix('insert into public.chats (kind, name) values (''group'
 select is(pg_temp.matrix(format('update public.chat_members set left_at = null, role = ''owner'' where chat_id = %L', pg_temp.id('plan'))), pg_temp.everyone('42501'), 'role and leaving neither');
 select is(pg_temp.matrix(format('select public.add_to_chat(%L, array[public.current_person_id(), %L]::uuid[])', pg_temp.id('plan'), pg_temp.p('13'))),
   pg_temp.want('42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'adding: the owner only');
-select is(pg_temp.matrix(format('select public.rename_chat(%L, ''Mine'')', pg_temp.id('plan'))),
+select is(pg_temp.matrix(format('select public.rename_chat(%L, ''Mine'', ''Diwali plan'')', pg_temp.id('plan'))),
   pg_temp.want('42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'naming: the owner only');
 select is(pg_temp.matrix(format('select public.remove_from_chat(%L, %L)', pg_temp.id('plan'), pg_temp.p('08'))),
   pg_temp.want('42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'removing: the owner only');
 select is(pg_temp.matrix(format('select public.hand_over_chat(%L, %L)', pg_temp.id('plan'), pg_temp.p('10'))),
   pg_temp.want('42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'handing over: the owner only');
-select is(pg_temp.act(pg_temp.p('01'), format('select public.rename_chat(%L, ''x'')', pg_temp.id('plan'))),
-  pg_temp.act(pg_temp.p('01'), 'select public.rename_chat(gen_random_uuid(), ''x'')'), 'a chat that is not mine and one that is not there: the same words');
+select is(pg_temp.act(pg_temp.p('01'), format('select public.rename_chat(%L, ''x'', null)', pg_temp.id('plan'))),
+  pg_temp.act(pg_temp.p('01'), 'select public.rename_chat(gen_random_uuid(), ''x'', null)'), 'a chat that is not mine and one that is not there: the same words');
 select is(pg_temp.matrix(format('select 1 where public.can_use_realtime_topic(''chat:%s'') or public.can_use_realtime_topic(''thread:%s'') or public.can_join_person_topic(''person:%s'')',
     pg_temp.id('plan'), pg_temp.id('plan'), pg_temp.id('plan'))), pg_temp.everyone('0'), 'no live channel of a chat, for anybody');
 select is(pg_temp.matrix(format('select 1 where public.can_see_record(''chat'', %L) or public.can_see_thread_record(''chat'', %L, null)', pg_temp.id('plan'), pg_temp.id('plan'))),
@@ -202,7 +202,7 @@ create function pg_temp.msg(b text) returns uuid language sql stable security de
 select is(pg_temp.matrix(format('update public.chat_messages set body = ''y'' where id = %L', pg_temp.msg('I tell the client'))), pg_temp.want('0 0 0 0 0 0 0 1 0 0 0 0 0 0'), 'a message is changed by its author only');
 select is(pg_temp.act(pg_temp.p('08'), format('update public.chat_messages set body = ''I tell the client today'', mentions = array[%L]::uuid[] where id = %L', pg_temp.p('10'), pg_temp.msg('I tell the client'))), 'ok', 'Harish corrects his');
 select results_eq($$ select original_body, edited_at is not null from public.chat_messages where body = 'I tell the client today' $$, $$ values ('I tell the client'::text, true) $$, 'the first wording stays');
-select is((select count(*)::int from public.notifications where recipient_id = pg_temp.p('10') and kind = 'chat_mention'), 1, 'who is named only now is told, once');
+select is((select count(*)::int from public.notifications where recipient_id = pg_temp.p('10') and kind = 'chat_mention'), 0, 'who is named only now, but was told of the message, is not told again');
 select is(pg_temp.act(pg_temp.p('08'), format('update public.chat_messages set original_body = ''z'' where id = %L', pg_temp.msg('I tell the client today'))), '42501: permission denied for table chat_messages', 'the first wording is not rewritten');
 insert into c select 'gone', pg_temp.msg('I tell the client today');
 select is(pg_temp.act(pg_temp.p('08'), format('update public.chat_messages set removed_at = now() where id = %L', pg_temp.id('gone'))), 'ok', 'and removes it');
@@ -262,7 +262,7 @@ select is(pg_temp.act(pg_temp.p('05'), format('select public.hand_over_chat(%L, 
 update public.chat_members set joined_at = joined_at - case person_id when pg_temp.p('10') then interval '2 days' else interval '1 day' end where chat_id = pg_temp.id('plan') and person_id <> pg_temp.p('08');
 select is(pg_temp.act(pg_temp.p('05'), format('select public.leave_chat(%L)', pg_temp.id('plan'))), 'ok', 'the owner leaves');
 select is((select body from public.chat_messages where chat_id = pg_temp.id('plan') and system_event = 'left'), 'Esha T. left. Jai T. is the owner now.', 'who is longest in it follows');
-select is(pg_temp.act(pg_temp.p('10'), format('select public.rename_chat(%L, ''Diwali 2027'')', pg_temp.id('plan'))), 'ok', 'and has the group');
+select is(pg_temp.act(pg_temp.p('10'), format('select public.rename_chat(%L, ''Diwali 2027'', ''Diwali plan'')', pg_temp.id('plan'))), 'ok', 'and has the group');
 select is((select string_agg(p.display_name || ' ' || m.role, ', ' order by p.display_name) from public.chat_members m join public.people p on p.id = m.person_id where m.chat_id = pg_temp.id('plan') and m.left_at is null),
   'Harish T. member, Jai T. owner, Meera T. member', 'one owner');
 
@@ -275,8 +275,8 @@ select is(pg_temp.ask(pg_temp.p('09'), 'select concat_ws(''|'', name, person_her
 select is(pg_temp.say(pg_temp.p('09'), 'pair', 'Jai?'), '42501: They have left the company, so nobody can write to them any more', 'but is told that nobody reads it');
 select is(pg_temp.act(pg_temp.p('11'), 'select public.start_direct_chat(''a0000000-0000-4000-8000-000000000010'')'), '42501: Jai T. cannot use the panel, so nobody can write to them here', 'nobody starts one with them');
 select is(pg_temp.act(pg_temp.p('11'), 'select public.start_group_chat(''x'', array[''a0000000-0000-4000-8000-000000000010'']::uuid[])'), '42501: Jai T. cannot use the panel, so nobody can write to them here', 'nor puts them into a group');
-select is(pg_temp.act(pg_temp.p('13'), format('select public.rename_chat(%L, ''Diwali'')', pg_temp.id('plan'))), 'ok', 'a group whose owner left the company goes to who is longest in it');
-select is(pg_temp.act(pg_temp.p('08'), format('select public.rename_chat(%L, ''x'')', pg_temp.id('plan'))), '42501: Only the owner of the group can do this', 'and to nobody else');
+select is(pg_temp.act(pg_temp.p('13'), format('select public.rename_chat(%L, ''Diwali'', ''Diwali 2027'')', pg_temp.id('plan'))), 'ok', 'a group whose owner left the company goes to who is longest in it');
+select is(pg_temp.act(pg_temp.p('08'), format('select public.rename_chat(%L, ''x'', null)', pg_temp.id('plan'))), '42501: Only the owner of the group can do this', 'and to nobody else');
 
 -- ---- 10. limits ---------------------------------------------------------------------------------------
 do $$ begin for i in 1 .. 40 loop perform pg_temp.say(pg_temp.p('13'), 'plan', 'n' || i); end loop; end $$;

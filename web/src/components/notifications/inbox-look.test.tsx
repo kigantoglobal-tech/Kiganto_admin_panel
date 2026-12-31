@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatSummary } from "@/components/chats/model";
+import { changeUnsent, clearUnsent } from "@/components/chats/unsent";
 import { InboxLayout } from "./InboxLayout";
 import {
   NotificationsContext,
@@ -47,13 +49,8 @@ vi.mock("@/components/threads/Conversation", () => ({
   RecordIcon: () => null,
 }));
 vi.mock("@/components/threads/data", () => ({
-  loadRemarksList: async () => ({
-    threads: [thread],
-    raised: new Set(),
-    latest: new Map(),
-    people: new Map(),
-    cut: false,
-  }),
+  LIST_LIMIT: 300,
+  loadRemarksList: () => reads.remarks(),
 }));
 vi.mock("./data", () => ({
   unreadByThread: async () => new Map([["t1", [{ id: "n1" }]]]),
@@ -62,7 +59,8 @@ vi.mock("./data", () => ({
 }));
 vi.mock("@/components/chats/data", () => ({
   ChatsError: Error,
-  loadChats: async () => chats,
+  CHAT_LIST: 300,
+  loadChats: () => reads.chats(),
   loadColleagues: async () => [],
   markChatRead: async () => {},
   searchChatMessages: async () => new Set(),
@@ -82,12 +80,18 @@ const summary = (over: Partial<ChatSummary>): ChatSummary => ({
   isOwner: false,
   members: 2,
   unread: 0,
+  called: false,
   lastAt: "2026-12-22T09:00:00Z",
   last: { authorId: "p9", author: "Jai T.", body: "See you at 4" },
   person: { id: "p9", about: "Employee · SEO", here: true },
   ...over,
 });
 let chats: ChatSummary[] = [];
+/** The two halves of the list; a test makes one fail or wait. */
+const reads = {
+  remarks: async (): Promise<unknown> => ({}),
+  chats: async (): Promise<unknown> => ({}),
+};
 vi.mock("@/components/chats/ChatView", () => ({
   ChatView: ({ chatId }: { chatId: string }) => <p>Chat {chatId}</p>,
 }));
@@ -96,6 +100,15 @@ vi.mock("@/components/chats/ChatDetails", () => ({ ChatDetails: () => null }));
 const markAll = vi.fn(async () => {});
 beforeEach(() => {
   chats = [];
+  clearUnsent();
+  reads.chats = async () => ({ chats, cut: false });
+  reads.remarks = async () => ({
+    threads: [thread],
+    raised: new Set(),
+    latest: new Map(),
+    people: new Map(),
+    cut: false,
+  });
   wide.matches = (query) => query.includes("min-width");
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: wide.matches(query),
@@ -220,4 +233,62 @@ it("New chat opens a window with a search for people", async () => {
   expect(
     within(dialog).getByRole("searchbox", { name: "Search people" }),
   ).toBeInTheDocument();
+});
+
+it("says nothing about how many there are while the chats are still coming", async () => {
+  let answer: (value: unknown) => void = () => {};
+  reads.chats = () => new Promise((done) => (answer = done));
+  reads.remarks = async () => ({
+    threads: [],
+    raised: new Set(),
+    latest: new Map(),
+    people: new Map(),
+    cut: false,
+  });
+  show();
+  // Long enough for the remarks to be there.
+  await act(() => new Promise((done) => setTimeout(done, 200)));
+  expect(screen.getByText("Loading conversations…")).toBeInTheDocument();
+  expect(screen.getByText("Loading counts…")).toBeInTheDocument();
+  expect(screen.queryByText("No conversations yet")).toBeNull();
+  await act(async () => answer({ chats: [], cut: false }));
+  expect(screen.getByText("No conversations yet")).toBeInTheDocument();
+});
+
+it("one half that cannot be read does not hide the other", async () => {
+  chats = [summary({})];
+  reads.remarks = async () => Promise.reject(new Error("no"));
+  show();
+  expect(await screen.findByText("Jai: See you at 4")).toBeInTheDocument();
+  expect(screen.getByText(/^Your remarks could not be loaded\./)).toBeVisible();
+  expect(screen.getByText("Counts could not be loaded")).toBeInTheDocument();
+});
+
+it("says that older chats are not in the list", async () => {
+  chats = [summary({})];
+  reads.chats = async () => ({ chats, cut: true });
+  show();
+  expect(
+    await screen.findByText(/^Only the 300 chats with the newest messages/),
+  ).toBeInTheDocument();
+});
+
+it("a chat with a message that did not arrive says so", async () => {
+  chats = [summary({})];
+  show();
+  await screen.findByText("Jai: See you at 4");
+  expect(screen.queryByText("Not sent")).toBeNull();
+  act(() =>
+    changeUnsent("p1", "c1", () => [
+      {
+        id: "m1",
+        body: "x",
+        mentions: [],
+        attachments: [],
+        replyTo: null,
+        failed: true,
+      },
+    ]),
+  );
+  expect(screen.getByText("Not sent")).toBeInTheDocument();
 });

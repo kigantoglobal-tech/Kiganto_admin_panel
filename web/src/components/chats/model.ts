@@ -22,6 +22,8 @@ export interface ChatSummary {
   members: number;
   /** Up to 100. */
   unread: number;
+  /** A notice of this chat is unread, also when no message is: a correction that names the person. */
+  called: boolean;
   lastAt: string;
   last: { authorId: string; author: string; body: string } | null;
   /** The other person of a chat of two; `here` is false once they have left the company. */
@@ -40,6 +42,7 @@ export function summaryOf(row: ChatSummaryRow): ChatSummary {
     isOwner: row.is_owner,
     members: row.member_count,
     unread: row.unread,
+    called: row.called,
     lastAt: row.last_at,
     last: row.last_author_id
       ? {
@@ -65,7 +68,7 @@ export interface PersonChatRow {
   id: string;
   chat: ChatSummary;
   label: string;
-  /** 0 in a muted chat: it is not counted and does not come first. */
+  /** In a muted chat 0, or 1 when somebody called the person: it is not counted and does not come first. */
   unread: number;
   lastAt: string;
 }
@@ -77,7 +80,7 @@ export function chatRow(chat: ChatSummary): PersonChatRow {
     id: chatRowId(chat.id),
     chat,
     label: chat.name,
-    unread: chat.muted ? 0 : chat.unread,
+    unread: Math.max(chat.muted ? 0 : chat.unread, chat.called ? 1 : 0),
     lastAt: chat.lastAt,
   };
 }

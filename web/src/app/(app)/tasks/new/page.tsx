@@ -27,9 +27,9 @@ export const metadata: Metadata = { title: "New task · Kiganto OS" };
 /**
  * /tasks/new (docs/02 F8 "assign"; docs/09 §3 "N" new task). Who may assign
  * whom is the database's rule (can_write_task: Team Leads, the AM on their
- * brands, the Business Head, DMH and OH in scope; everyone else for
- * themselves); the roles without W in docs/04 §3 (the Founder, Head of
- * Sales, Sales executive, Sales Ops, HR, Talent, Finance, the Portal Admin)
+ * brands, the Business Head and the Head of Sales anybody, DMH and OH in
+ * scope; employees for themselves); the roles without W in docs/04 §3 (Sales
+ * executive, Sales Ops, HR, Talent, Finance, the Portal Admin)
  * file no task and get the no-access panel; they work on the tasks assigned
  * to them from My tasks. A refused task is reported in plain words.
  * ?decision=<id> files a follow-up task of a decision that was made (F22).
@@ -112,6 +112,7 @@ export default async function NewTaskPage({
             meId={me.person.id}
             defaultDue={defaultDue(new Date())}
             defaultDepartment={me.department?.id ?? null}
+            departmentFollows={me.role === "sales_head"}
           />
         </Card>
       )}

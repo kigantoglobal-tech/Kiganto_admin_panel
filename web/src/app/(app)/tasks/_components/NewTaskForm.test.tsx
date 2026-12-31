@@ -64,3 +64,78 @@ it("on its own page every field stands there", () => {
   ).toBeNull();
   expect(container.querySelector(`[name=${FROM_LIST}]`)).toBeNull();
 });
+
+const TEAM = {
+  ...PROPS.options,
+  departments: [
+    { id: "sales", label: "Sales", unitId: "shared" },
+    { id: "seo", label: "SEO", unitId: "agency" },
+    { id: "ads", label: "Performance ads", unitId: "agency" },
+  ],
+  people: [
+    { id: "one", label: "Rohan S.", departmentId: "sales" },
+    { id: "lost", label: "Nobody T.", departmentId: null, unitId: "agency" },
+    ...Array.from({ length: 10 }, (_, n) => ({
+      id: `p${n}`,
+      label: `Person ${n}`,
+      departmentId: "seo",
+    })),
+  ],
+};
+const assignee = () =>
+  screen.getByLabelText<HTMLSelectElement>("Assignee (required)");
+const inList = () => [...assignee().options].map((option) => option.text);
+
+it("finds a person by name or department, and never changes who is chosen", () => {
+  render(<NewTaskForm {...PROPS} options={TEAM} />);
+  const find = screen.getByLabelText("Find by name or department");
+  expect(screen.getByRole("group", { name: "SEO" })).toBeInTheDocument();
+  fireEvent.change(assignee(), { target: { value: "p3" } });
+  fireEvent.change(find, { target: { value: "rohan" } });
+  expect(inList()).toEqual(["Choose a person", "Rohan S. (me)", "Person 3"]);
+  expect(assignee()).toHaveValue("p3");
+  expect(screen.getByText("1 person in the list below.")).toBeInTheDocument();
+  fireEvent.change(find, { target: { value: "seo" } });
+  expect(inList()).toHaveLength(11);
+  fireEvent.change(find, { target: { value: "xyz" } });
+  expect(
+    screen.getByText("Nobody has this in their name or department."),
+  ).toBeInTheDocument();
+  expect(assignee()).toHaveValue("p3");
+  // Enter looks, and sends nothing.
+  expect(fireEvent.keyDown(find, { key: "Enter" })).toBe(false);
+});
+
+it("for the Head of Sales the department follows the person, and stays after a refusal (Q-50)", async () => {
+  sent.length = 0;
+  render(
+    <NewTaskForm
+      {...PROPS}
+      options={TEAM}
+      defaultDepartment="sales"
+      departmentFollows
+    />,
+  );
+  const department = () => screen.getByLabelText("Department (required)");
+  fireEvent.change(assignee(), { target: { value: "p3" } });
+  expect(department()).toHaveValue("seo");
+  // Somebody without a department: nothing is chosen for them, and it says what fits.
+  fireEvent.change(assignee(), { target: { value: "lost" } });
+  expect(department()).toHaveValue("");
+  const hint =
+    "Nobody T. has no department. Choose one of: SEO, Performance ads.";
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  fireEvent.change(assignee(), { target: { value: "p3" } });
+  expect(screen.queryByText(hint)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ assignee_id: "p3", department_id: "seo" });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Refused");
+  expect(assignee()).toHaveValue("p3");
+  expect(department()).toHaveValue("seo");
+  cleanup();
+  // For everybody else it does not.
+  render(<NewTaskForm {...PROPS} options={TEAM} defaultDepartment="sales" />);
+  fireEvent.change(assignee(), { target: { value: "p3" } });
+  expect(department()).toHaveValue("sales");
+});

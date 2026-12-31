@@ -139,15 +139,15 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_checked_people,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_task_people,reach_work_departments,reach_work_units}'::text[],
-  'the 18 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover, 2 of Q-48): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_checked_people,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_sales_handoffs,reach_service_contracts,reach_sows_by_line,reach_task_people,reach_work_departments,reach_work_units}'::text[],
+  'the 19 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover, 2 of Q-48, 1 of Q-50): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
   + (select count(*)::int from private.reach_delivery_brands()) + (select count(*)::int from private.reach_project_teams())
   + (select count(*)::int from private.reach_projects())
   + (select count(*)::int from private.reach_alert_posts()) + (select count(*)::int from private.covered_by_me('approvals')) + (select count(*)::int from private.reach_campaign_creators())
-  + (select count(*)::int from private.reach_home_departments()) + (select count(*)::int from private.reach_line_meetings())
+  + (select count(*)::int from private.reach_home_departments()) + (select count(*)::int from private.reach_sales_handoffs()) + (select count(*)::int from private.reach_line_meetings())
   + (select count(*)::int from private.reach_managed_brands()) + (select count(*)::int from private.reach_alerts_for_remarks())
   + (select count(*)::int from private.reach_service_contracts()) + (select count(*)::int from private.reach_sows_by_line())
   + (select count(*)::int from private.reach_scorecards()) + (select count(*)::int from private.reach_no_money_kpis())

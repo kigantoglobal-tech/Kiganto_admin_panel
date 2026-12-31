@@ -195,3 +195,11 @@ it("says that somebody else was faster, also when the form is gone", async () =>
   expect(screen.getByRole("alert")).toHaveTextContent("It has a task already");
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("for the Head of Sales: once handed in, the person and the due time stay for good (Q-50)", () => {
+  render(<TaskEditForm {...PROPS} stays />);
+  expect(screen.queryByLabelText("Assignee")).toBeNull();
+  expect(screen.queryByLabelText("Due (IST)")).toBeNull();
+  expect(screen.getByLabelText("Title")).toBeInTheDocument();
+  expect(screen.getByText(/Give a new task instead\.$/)).toBeInTheDocument();
+});

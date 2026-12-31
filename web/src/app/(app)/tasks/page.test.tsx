@@ -118,7 +118,7 @@ describe("/tasks", () => {
     );
   });
 
-  it("gives the Head of Sales and HR the tasks they check too, without a New task (Q-48)", async () => {
+  it("gives the Head of Sales and HR the tasks they check too; only the first files any (Q-48, Q-50)", async () => {
     for (const role of ["sales_head", "hr"] as const) {
       loadTaskList.mockClear();
       requireMe.mockResolvedValue(meFor(role));
@@ -146,10 +146,14 @@ describe("/tasks", () => {
       expect(
         screen.getAllByText("Too late to count as closed in time."),
       ).toHaveLength(1);
-      expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+      expect(screen.queryAllByRole("link", { name: "New task" })).toHaveLength(
+        role === "sales_head" ? 1 : 0,
+      );
+      // Recurring work stays with who had it.
+      expect(screen.queryByRole("link", { name: "Recurring work" })).toBeNull();
       cleanup();
-      // Their own list says nothing about it, and stays the first they see.
-      render(await TasksPage(params({})));
+      // Their own list says nothing about it.
+      render(await TasksPage(params({ view: "mine" })));
       expect(loadTaskList).toHaveBeenLastCalledWith(
         "mine",
         "open",
@@ -187,6 +191,16 @@ describe("/tasks", () => {
       expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
     },
   );
+
+  it("keeps the lists of recurring work from the Head of Sales, whatever is asked (Q-50)", async () => {
+    requireMe.mockResolvedValue(meFor("sales_head", "sales"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(await TasksPage(params({ tab: "templates" })));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Tasks",
+    );
+    expect(screen.getByText(/^Your own tasks, those you gave/)).toBeVisible();
+  });
 
   it("tells a role that files no task where its tasks show, without a New task link", async () => {
     requireMe.mockResolvedValue(meFor("hr", "hr"));

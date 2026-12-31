@@ -175,6 +175,7 @@ describe("CommandPalette", () => {
       ...everyone,
       "Keyboard shortcuts",
     ]);
+    expect(labels("sales_head")[0]).toBe("New task");
     // HR files no task; the Business Head and the Founder owe no update.
     expect(labels("hr")).toEqual([
       "Write daily update",

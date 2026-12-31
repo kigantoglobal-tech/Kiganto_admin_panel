@@ -161,13 +161,15 @@ function TaskFields({
               ))}
             </optgroup>
           ) : null}
-          <optgroup label="Everyone else">
-            {start.others.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </optgroup>
+          {start.others.length > 0 ? (
+            <optgroup label="Everyone else">
+              {start.others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
         </FormSelect>
       </Field>
       <Field id="handoff-task-due" label="Due (IST)" error={f.due}>
@@ -335,7 +337,8 @@ export function HandoffMoveForm({
         <>
           <p className="text-muted-foreground text-sm">
             The receiving Team Lead accepts it, with the task for their person,
-            or declines it with a reason.
+            or declines it with a reason. For Sales and Sales Operations the
+            Head of Sales does.
           </p>
           {start ? (
             <TaskFields start={start} state={state} later />

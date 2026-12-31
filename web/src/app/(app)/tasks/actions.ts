@@ -310,7 +310,15 @@ export async function editTask(
     };
   revalidatePath("/tasks", "layout");
   // Only what this save wrote: anything else that is new was somebody else's, and the form does not show it.
-  return { saved: true, stored: stored(editFieldsOf(data[0])) };
+  // With another person the database may name another checker: that is this save's too.
+  const after = editFieldsOf(data[0]);
+  return {
+    saved: true,
+    stored: {
+      ...stored(after),
+      ...(has("assignee_id") ? { reviewer_id: after.reviewer_id } : {}),
+    },
+  };
 }
 
 /** What the form was filled with, as it sent it. */

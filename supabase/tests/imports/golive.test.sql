@@ -346,7 +346,7 @@ select is((select string_agg(right(t.assigned_by::text, 2) || ' ' || t.status, '
 select is(pg_temp.golive_act(n, format('select public.import_start(%L, ''x.csv'') ->> ''reason''', s)), 'sheet_not_allowed', 'and nobody else may send ' || s || ': ' || n) from unnest('{4,8,9,10}'::int[]) n, unnest('{tasks,requisitions}'::text[]) s;
 select is(array[pg_temp.golive_load(14, 'tasks', '{title,department_code,assignee_work_email,due_at}', array['Not mine|social_media|gauri.test@kigantoglobal.test|' || pg_temp.today() + 9 || ' 18:00']),
                 pg_temp.golive_load(14, 'requisitions', '{department_code,role_title}', array['seo|Not mine'])],
-  array['failed 0: 2 - this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do', 'failed 0: 2 - you may not add this row: it is outside what your role may write'], 'the Portal Admin, who may send every sheet, still adds neither');
+  array['failed 0: 2 - this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do', 'failed 0: 2 - you may not add this row: it is outside what your role may write'], 'the Portal Admin, who may send every sheet, still adds neither');
 
 -- G-6: the hash of a file is read by nobody who is signed in.
 select is(array(select distinct pg_temp.golive_act(n, 'select count(file_sha256) from public.imports') from unnest('{1,2,11,14}'::int[]) n), array['42501: permission denied for table imports'], 'G-6: not in the imports');

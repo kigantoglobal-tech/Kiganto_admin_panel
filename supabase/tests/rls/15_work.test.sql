@@ -295,18 +295,18 @@ select is(pg_temp.matrix($q$ update public.milestones set name = 'Beta 2' where 
 select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at, brand_id, unit_id, department_id, assigned_by, assignee_id)
     values ('T04-K1', 'Post', now() + interval '3 days', 'b0000000-0000-4000-8000-000000000001', %L, %L, public.current_person_id(),
             'a0000000-0000-4000-8000-000000000010') returning id $q$, pg_temp.unit('agency'), pg_temp.dept('social_media'))),
-  pg_temp.want('1 1 42501 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'tasks insert (b1, social media, for the Employee): BH, AM, TL, the Employee (P2-T11: the Founder too)');
+  pg_temp.want('1 1 42501 42501 1 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'tasks insert (b1, social media, for the Employee): BH, AM, TL, the Employee (P2-T11: the Founder too; Q-50: the Head of Sales, for anybody)');
 -- Everyone with task access may create a task for themself in their home department (docs/02 F8). The DMH
 -- and the Portal Admin have no home department in the seed (open question). P1-T14 round 2 (QA decision 2,
 -- docs/04 §3): the Founder reads tasks only, and HR, Talent and Finance have no task access, so their
 -- self-tasks are refused by private.work_tasks_flow. Round 2b (decision D9 (a)): only the roles docs/04 §3
--- gives W file tasks, so the Head of Sales, Sales exec and Sales Ops are refused too.
+-- gives W file tasks, so Sales exec and Sales Ops are refused too (the Head of Sales files since Q-50).
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K2', 'Own task', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             public.current_person_id(), public.current_person_id()) returning id $q$),
-  pg_temp.want('1 1 42501 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'tasks insert (a task for oneself, own department): the docs/04 §3 writers with a home department (round 2b: the Head of Sales, Sales exec and Sales Ops file none) (P2-T11: the Founder too)');
+  pg_temp.want('1 1 42501 1 1 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'tasks insert (a task for oneself, own department): the docs/04 §3 writers with a home department (round 2b: Sales exec and Sales Ops file none) (P2-T11: the Founder too; Q-50: the Head of Sales)');
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K3', 'Forged', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             'a0000000-0000-4000-8000-000000000002', public.current_person_id()) returning id $q$),

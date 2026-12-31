@@ -133,13 +133,13 @@ export const MATRIX: readonly Row[] = [
   {
     module: "Tasks and projects",
     name: "Tasks and projects",
-    note: "A task can be given to anybody. Whoever has nothing here still opens the tasks given to them.",
-    cells: ["RW", "RW", "S W", "S W", "S", "O", "O", "S W", "S W", "O W", _, _, _, _], // prettier-ignore
+    note: "A task can be given to anybody. Whoever has nothing here still opens the tasks given to them. The Head of Sales gives tasks to every team, changes those and the ones of Sales and Sales Operations, and only reads projects.",
+    cells: ["RW", "RW", "S W", "S W", "S W", "O", "O", "S W", "S W", "O W", _, _, _, _], // prettier-ignore
   },
   {
     module: "Checking tasks",
     name: "Checking tasks",
-    note: "Approving the work of others or asking for changes, never their own. The Head of Sales does it for Sales and Sales Operations, HR for Talent, and neither changes anything else on these tasks. The Business Head checks whoever has no Team Lead or head.",
+    note: "Approving the work of others or asking for changes, never their own. The Head of Sales does it for Sales and Sales Operations, HR for Talent, and HR changes nothing else on these tasks. The Business Head checks whoever has no Team Lead or head.",
     cells: ["RW, approve", "RW, approve", "S decide", "S decide", "S decide", _, _, "S decide", "S decide", _, "S decide", _, _, _], // prettier-ignore
   },
   {

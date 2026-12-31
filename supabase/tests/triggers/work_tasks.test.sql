@@ -416,11 +416,11 @@ select ok(private.next_task_key() ~ '^KG-[0-9]+$' and not exists (select 1 from 
 select is(pg_temp.self_ins(pg_temp.pid(1)) || ' ' || pg_temp.self_ins(pg_temp.pid(5)) || ' ' || pg_temp.self_ins(pg_temp.pid(6))
           || ' ' || pg_temp.self_ins(pg_temp.pid(7)) || ' ' || pg_temp.self_ins(pg_temp.pid(11)) || ' ' || pg_temp.self_ins(pg_temp.pid(12))
           || ' ' || pg_temp.self_ins(pg_temp.pid(13)) || ' ' || pg_temp.self_ins(pg_temp.pid(14)),
-  '1 42501 42501 42501 42501 42501 42501 42501',
-  'self: the Founder does since P2-T11; the Head of Sales, Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
+  '1 1 42501 42501 42501 42501 42501 42501',
+  'self: the Founder does since P2-T11 and the Head of Sales since Q-50; Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
 select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
     select '', 'x', d.id, d.unit_id, %L, %L, now() + interval '2 days' from public.departments d where d.code = 'hr' $q$, pg_temp.pid(11), pg_temp.pid(11))),
-  'tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)',
+  'tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do (docs/04 §3)',
   'self: in plain words');
 
 -- ---- L-3 / QA decision 1: decisions only after submission ----------------------------------------------

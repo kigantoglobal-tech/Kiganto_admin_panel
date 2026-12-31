@@ -178,7 +178,8 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   handoff_not_accepted: {
     area: "Work",
     watches: "A handoff has not been accepted, or is past its due date.",
-    owner: "The receiving Team Lead",
+    owner:
+      "The receiving Team Lead; for Sales and Sales Operations the Head of Sales",
   },
   meeting_conflict: {
     area: "Work",

@@ -104,6 +104,11 @@ describe("the address of /tasks", () => {
       adding: false,
     });
     expect(read("hr", {})).toMatchObject({ view: "mine" });
+    // The Head of Sales files tasks since Q-50.
+    expect(read("sales_head", { new: "1" })).toMatchObject({
+      view: "team",
+      adding: true,
+    });
   });
 
   it("drops what is no id, no key and no column", () => {

@@ -60,6 +60,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-47 | Which KPIs does an employee see? | ✅ answered 28 Dec 2026 | — |
 | Q-48 | One total score per person? | ✅ answered 28 Dec 2026 | — |
 | Q-49 | Google Sheets connected live? | ✅ answered 28 Dec 2026 | — |
+| Q-50 | Does the Head of Sales give tasks, and to whom? | ✅ answered 31 Dec 2026 | — |
 
 ---
 
@@ -548,6 +549,16 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 **Client problems (answered 28 December 2026).** The Founder is told at once about **every** new client problem, a small one too, together with whoever answers it and the Business Head (alert rule `client_issue_raised`).
 
 **Daily updates (answered 28 December 2026).** Not from a sheet: everybody writes the daily update in the panel themselves, because it counts for the score. There is no connected sheet for daily updates.
+
+### Q-50 The Head of Sales gives tasks
+
+**Question:** Until now the Head of Sales read and checked the tasks of Sales and Sales Operations (Q-48) and gave none. Should they give tasks, and to whom?
+
+**Answer:** Yes, to anybody in the company (user, 31 Dec 2026), as the Business Head. Afterwards they change or cancel what they gave themselves, and the tasks of the people of Sales and Sales Operations. Having given somebody a task opens none of that person's other tasks. Who checks the work stays as it was: the Team Lead or head of that person, and nobody their own. Recurring work, HR and every other role stay as they are. docs/02 F8, docs/04 §3 note 26.
+
+**Do these tasks count in the score of the person who gets them (answered 31 December 2026)?** Yes, like every other task (Q-48).
+
+**Who answers a handoff to Sales or Sales Operations (answered 31 December 2026)?** The Head of Sales, as a Team Lead does for a department they lead; before, only the Business Head and the Founder could, and they still can. The Head of Sales never answers one they asked for themselves. docs/02 F9, docs/04 §3 note 26.
 
 ### Q-51 Chats between people
 

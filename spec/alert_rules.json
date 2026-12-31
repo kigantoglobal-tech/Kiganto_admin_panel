@@ -115,7 +115,7 @@
   "module": "Work",
   "name": "Handoff not accepted",
   "condition": "Handoff requested and not accepted within 1 working day, or past due_on.",
-  "first_to": "Receiving Team Lead",
+  "first_to": "Receiving Team Lead; for Sales and Sales Operations the Head of Sales",
   "escalation": "Operations Head",
   "severity": "medium",
   "schedule": "Hourly",

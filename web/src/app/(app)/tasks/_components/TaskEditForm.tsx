@@ -10,19 +10,29 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
-import type { Option, ProjectOption, TaskRights } from "../_lib/data";
+import type {
+  Option,
+  PersonOption,
+  ProjectOption,
+  TaskRights,
+} from "../_lib/data";
 import type { EditFields } from "../_lib/schema";
 import { editTask } from "../actions";
 import { Field } from "./BlockerForms";
 import { INPUT } from "./fieldStyle";
+import { PersonSelect } from "./PersonSelect";
 
 export interface TaskEditFormProps {
   taskId: string;
   rights: Exclude<TaskRights, "none">;
   /** Submitted or under review: the person and the due time stay. */
   inReview: boolean;
+  /** For the Head of Sales: they stay for good, whatever the status is now (Q-50). */
+  stays?: boolean;
   task: EditFields;
-  people: Option[];
+  people: PersonOption[];
+  /** Their names stand over the people in the list of assignees. */
+  departments?: Option[];
   brands: Option[];
   /** null: they could not be read, so the project stays as it is. */
   projects: ProjectOption[] | null;
@@ -89,8 +99,10 @@ export function TaskEditForm(props: TaskEditFormProps) {
 function Fields({
   taskId,
   rights,
-  inReview,
+  inReview: waits,
+  stays = false,
   people,
+  departments = [],
   brands,
   projects,
   names,
@@ -102,6 +114,7 @@ function Fields({
   const v = (name: keyof EditFields) => state.values?.[name] ?? start[name];
   const [brandId, setBrandId] = useState(start.brand_id);
   const all = rights === "all";
+  const inReview = waits || stays;
   const person = (all && !inReview) || rights === "hand_on";
   const fits = (projects ?? []).filter(
     (project) => project.brandId === null || project.brandId === brandId,
@@ -182,13 +195,15 @@ function Fields({
           </>
         ) : null}
         {person ? (
-          <Choice
-            name="assignee_id"
-            label="Assignee"
-            value={v("assignee_id")}
-            options={withNow(people, start.assignee_id, names.assignee)}
-            error={f.assignee_id}
-          />
+          <Field id="edit-assignee_id" label="Assignee" error={f.assignee_id}>
+            <PersonSelect
+              id="edit-assignee_id"
+              name="assignee_id"
+              defaultValue={v("assignee_id")}
+              people={withNow(people, start.assignee_id, names.assignee)}
+              departments={departments}
+            />
+          </Field>
         ) : null}
         {rights === "details" ? null : (
           <Choice
@@ -240,8 +255,9 @@ function Fields({
       </div>
       {inReview ? (
         <p className="text-muted-foreground text-sm">
-          The work was handed in, so the person and the due time stay until the
-          review is decided.
+          {stays
+            ? "The work was handed in, so its person and its due time stay. Give a new task instead."
+            : "The work was handed in, so the person and the due time stay until the review is decided."}
         </p>
       ) : null}
       {state.error ? (

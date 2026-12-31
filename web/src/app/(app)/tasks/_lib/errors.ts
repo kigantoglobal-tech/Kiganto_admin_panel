@@ -55,6 +55,30 @@ const KNOWN: readonly [RegExp, string][] = [
     "You check this work: approve it or ask for changes once it is submitted. Everything else on it is for its approvers.",
   ],
   [
+    /choose the department of the person who gets the task/,
+    "Choose the department of the person who gets the task.",
+  ],
+  [
+    /stays in Sales and Sales Operations/,
+    "Somebody else gave this task to the sales people, so it stays in Sales and Sales Operations. Give a new task to another team.",
+  ],
+  [
+    /gave this task and cancels it/,
+    "You gave this task, so you can change it or cancel it. Whoever does it moves it on, and their Team Lead or head decides on it.",
+  ],
+  [
+    /its person and its due time stay for good/,
+    "The work was handed in, so its person and its due time stay. Give a new task instead.",
+  ],
+  [
+    /due time is over already/,
+    "This due time is over already. Choose a later one.",
+  ],
+  [
+    /evidence and the progress of a task/,
+    "Only the person who does this task adds its evidence and progress.",
+  ],
+  [
     /submitted the task does not approve it/,
     "You submitted this task, so someone else approves it.",
   ],
@@ -69,8 +93,15 @@ const KNOWN: readonly [RegExp, string][] = [
   [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];
 
+/** "tasks: this person has no department; choose one of Kiganto Agency (docs/04 §3)": the name of a branch, and no more. */
+const NO_DEPARTMENT =
+  /this person has no department; choose one of ([^(;:]+) \(/;
+
 export function taskErrorMessage(error: DbError): string {
   const text = error.message ?? "";
+  const branch = NO_DEPARTMENT.exec(text)?.[1];
+  if (branch)
+    return `This person has no department of their own. Choose one of ${branch}.`;
   for (const [pattern, words] of KNOWN) {
     if (pattern.test(text)) return words;
   }

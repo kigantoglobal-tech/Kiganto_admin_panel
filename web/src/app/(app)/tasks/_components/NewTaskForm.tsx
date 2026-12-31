@@ -1,7 +1,7 @@
 "use client";
 
 import { CancelLink } from "@/components/layout/BackLink";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { FormActions, FormGrid, FormWide } from "@/components/data/FormCard";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { FROM_LIST, NOT_THESE } from "../_lib/schema";
 import { createTask, type FormState } from "../actions";
 import type { ProjectOption } from "../_lib/data";
 import { INPUT } from "./fieldStyle";
+import { PersonSelect } from "./PersonSelect";
 
 export interface NewTaskFormProps {
   /** Above the list of tasks: the common fields first, the others behind "More fields"; saved, the list opens the new task. */
@@ -25,6 +26,8 @@ export interface NewTaskFormProps {
   /** The default due time, as an IST datetime-local value. */
   defaultDue: string;
   defaultDepartment: string | null;
+  /** Choosing the person also chooses their department: a task from the Head of Sales stands there (Q-50). */
+  departmentFollows?: boolean;
   /** The projects that still run; null: not loaded. */
   projects?: ProjectOption[] | null;
   /** The decision this task follows from (docs/02 F22). */
@@ -75,6 +78,7 @@ export function NewTaskForm({
   meId,
   defaultDue,
   defaultDepartment,
+  departmentFollows = false,
   projects = [],
   decision = null,
 }: NewTaskFormProps) {
@@ -93,6 +97,9 @@ export function NewTaskForm({
     (project) => project.brandId === null || project.brandId === brandId,
   );
   const errors = state.fields ?? {};
+  const department = useRef<HTMLSelectElement>(null);
+  /** For somebody without a department: the ones to choose from. */
+  const [choose, setChoose] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   // Hidden, not left out: what was typed there stays and is sent.
   const shown =
@@ -137,21 +144,33 @@ export function NewTaskForm({
           label="Assignee (required)"
           error={errors.assignee_id}
         >
-          <FormSelect
+          <PersonSelect
             id="task-assignee_id"
             name="assignee_id"
             required
+            none="Choose a person"
             defaultValue={values.assignee_id ?? meId}
-            className={INPUT}
+            people={options.people.map((option) =>
+              option.id === meId
+                ? { ...option, label: `${option.label} (me)` }
+                : option,
+            )}
+            departments={options.departments}
+            onChoose={(person) => {
+              if (!departmentFollows || !department.current || !person) return;
+              // What it holds then is sent, and comes back after a refusal.
+              department.current.value = person.departmentId ?? "";
+              const fits = options.departments.filter(
+                (d) => !person.unitId || d.unitId === person.unitId,
+              );
+              setChoose(
+                person.departmentId
+                  ? null
+                  : `${person.label} has no department. Choose one of: ${fits.map((d) => d.label).join(", ")}.`,
+              );
+            }}
             {...described("assignee_id")}
-          >
-            <option value="">Choose a person</option>
-            {options.people.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.id === meId ? `${option.label} (me)` : option.label}
-              </option>
-            ))}
-          </FormSelect>
+          />
         </Field>
         <Field name="reviewer_id" label="Reviewer" error={errors.reviewer_id}>
           <FormSelect
@@ -175,6 +194,7 @@ export function NewTaskForm({
           error={errors.department_id}
         >
           <FormSelect
+            ref={department}
             id="task-department_id"
             name="department_id"
             required
@@ -189,6 +209,14 @@ export function NewTaskForm({
               </option>
             ))}
           </FormSelect>
+          {departmentFollows ? (
+            <p
+              role="status"
+              className="text-muted-foreground text-xs empty:hidden"
+            >
+              {choose}
+            </p>
+          ) : null}
         </Field>
         <Field name="brand_id" label="Brand" error={errors.brand_id}>
           <FormSelect

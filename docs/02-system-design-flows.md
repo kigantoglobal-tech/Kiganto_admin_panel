@@ -212,9 +212,12 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Review:** each decision writes `reviews`. Round 1 approved means first pass. `changes_requested` needs a note.
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
+  - the Head of Sales, to anybody (user decision, 31 Dec 2026, Q-50). The task stands in the department of whoever gets it, and the form chooses it with the person. Afterwards they change or cancel what they gave, and the tasks of Sales and Sales Operations; in another team the work and the decision on it are not theirs. They choose no due time that is over, and work that was handed in once keeps its person and its due time (04 §3, note 26);
   - employees can only create tasks for themselves or a handoff (F9).
 - **Changing a task** ("Edit the task" on its page): title, outcome, client, project, assignee, reviewer, due time, priority and effort, for the people who may assign it, until it is approved. The history shows the old and the new assignee, reviewer, due time and priority.
   - The assignee changes none of this, unless they are the Business Head or the Founder. A reviewer from outside the department changes only the words, the due time, the priority and the effort.
+  - The person is chosen from everybody one can see, by department, with a field that finds a name or a department.
+  - Given to somebody of another department by the Founder, the Business Head or the Head of Sales, the task moves to the department of that person, with a checker who may check them.
   - Once the work is handed in, the person and the due time stay until the review is decided.
   - Another client takes the task off its SOW line, another project off its milestone.
   - Nobody gives a task to somebody who left. If the assignee has left or cannot open the client, the page says so to whoever can change it.
@@ -261,10 +264,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Steps:**
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
+     - **For Sales and Sales Operations the Head of Sales answers** (user decision, 31 Dec 2026, Q-50), with the task for somebody of these two departments. Whoever asked, and whoever covers the approvals of the one who asked, never answers. A Team Lead or a unit head who covers for the Head of Sales answers too, as for a Team Lead. The Business Head and the Founder answer every handoff.
   3. Done is recorded with notes, links and the next action.
 - **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account: the list of handoffs, the handoff, the task made from it and the page of that task say it. It is closed on **Kiganto Studio** with **Replacement delivered**, which hands the new ad over, and not with "Mark done". When nobody needs it any more (the ad was stopped, the client left), either side closes it on the handoff's page with **No longer needed** and the reason (`end_ad_request`): the ad can then be asked for again. Said by the side that asked (who asked, their cover, the lead or a head of the asking department), the Business Head or the Founder, it counts neither for nor against accepting in time (`handoffs.not_needed`). Closed by Studio it is a decline, and also when the Operations Head, who runs both sides, closes one they did not ask for; if Studio had accepted it, it counts by the day it did. Studio does not ask itself. A tired ad is replaced within the working days of the setting `creative_replacement_working_days` (5; user decision, 28 Dec 2026).
   - **On `/studio`** the open requests stand first, with **Accept** for the receiving side. **Replacement delivered** closes one only with a finished item of the same brand: the item goes to the team that asked, as a handoff that carries it (F13), and then the request is done.
-- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
+- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): for Sales and Sales Operations the Head of Sales, for the others the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
 ### F10. Daily updates and weekly summaries

@@ -154,7 +154,7 @@ select is((select string_agg(distinct pg_temp.val(pg_temp.p(9), format('select t
 select is((select count(*)::int from public.tasks where source = 'alert' and title in ('x', 'Fixture')), 0, 'nothing was left behind');
 select is(pg_temp.val(pg_temp.p(1), format('select public.alert_window(%L) ->> ''no_task''', (select id from shut limit 1))), 'true',
           'the Founder, who files tasks since P2-T11, is told so too');
-select is(pg_temp.val(pg_temp.p(5), format('select (w #>> ''{may,act}'') || '' '' || (w ->> ''no_task'') from public.alert_window(%L) w', pg_temp.raise('thread', gen_random_uuid(), 5, null, null))), 'true false',
+select is(pg_temp.val(pg_temp.p(6), format('select (w #>> ''{may,act}'') || '' '' || (w ->> ''no_task'') from public.alert_window(%L) w', pg_temp.raise('thread', gen_random_uuid(), 6, null, null))), 'true false',
           'someone who may act and files no tasks is not told about it');
 
 -- ---------------------------------------------------------------- the last look, whatever the list says

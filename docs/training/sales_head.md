@@ -24,9 +24,11 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 **7. A client changes hands.** On the brand, **Edit the brand**, **Account Manager**. The old one no longer sees it, unless they are on the brand.
 
-**8. Check the work of Sales and Sales Operations.** Their regular work comes to them as tasks, and you check it: **Tasks**, **Team tasks**, **In review** (or **Waiting for my review** on Overview). **Approve**, or **Request changes** with a note. The line under a task says until when it counts as closed in time: check it before that, or the person loses the point. Your own tasks go to the Business Head.
+**8. Give work.** **Tasks**, **New task** (or `N`): what is to be done, who does it, by when, and the client. You can give a task to anybody: type a name or a department above the list of people, and the department of the task follows the person. On its page, **Edit the task** changes it and **Cancel task** takes it back, with a reason. Somebody of another team is checked by their own Team Lead or head: you see how far it is and what came out, and none of their other tasks. If the page says that the person cannot open the client, add them to the client's team, or give it to somebody who is on it.
 
-**9. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
+**9. Check the work of Sales and Sales Operations.** Their regular work comes to them as tasks, and you check it: **Tasks**, **Team tasks**, **In review** (or **Waiting for my review** on Overview). **Approve**, or **Request changes** with a note. The line under a task says until when it counts as closed in time: check it before that, or the person loses the point. You can also change these tasks, whoever gave them. Your own go to the Business Head.
+
+**10. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
 
 Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. Dates as 2026-12-31, amounts without commas; how to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. What those clients have signed is loaded by the Business Head or the Founder.
 
@@ -36,7 +38,7 @@ Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, t
 | ------------------------- | --------------------------------------------------------------------- |
 | Write or approve a SOW    | the Account Manager writes; the Business Head or the Founder approves |
 | Add invoices and payments | Finance                                                               |
-| Make tasks for others     | a Team Lead or the Business Head                                      |
+| Set up recurring work     | the Business Head                                                     |
 
 The Business Head and the Founder are told whenever an amount of a deal changes. That is information, not an approval.
 

@@ -73,7 +73,8 @@ create function pg_temp.gained(p_act text) returns text language sql as $$
   select coalesce(string_agg(n.who || ' ' || n.whose, ', ' order by n.who, n.whose), 'nobody') from now_ n join before_ b using (act, who, whose) where n.act = $1 and n.may = 'yes' and b.may = 'no' $$;
 select is(array(select distinct pg_temp.gained(a) from unnest('{read,history,start,approve,return}'::text[]) a), array['hos exec2, hos sales, hos sales_ops, hr talent'],
   'the Head of Sales reads and decides on the tasks of Sales and Sales Operations, HR on those of Talent: nothing else is new, of no department and for no role');
-select is(array(select distinct pg_temp.gained(a) from unnest('{cancel,back,title,due,assignee,reviewer,both,note}'::text[]) a), array['nobody'], 'and nothing on them can be changed beside the decision');
+select is(array(select distinct pg_temp.gained(a) from unnest('{cancel,back,title,due,assignee,reviewer,both,note}'::text[]) a), array['hos exec2, hos sales, hos sales_ops', 'nobody'],
+  'beside the decision HR changes nothing on them; the Head of Sales does since Q-50 (31 Dec 2026; 12_sales_head_tasks), and gives them to no other team');
 select is((select string_agg(distinct whose, ' ' order by whose) from now_ where who = 'hr' and act = 'read' and may = 'yes'), 'talent', 'HR sees no other of these tasks');
 select is((select string_agg(distinct n.whose, ' ' order by n.whose) from now_ n where n.who = 'bh' and n.act = 'approve' and n.may = 'yes'),
   (select string_agg(substr(p.full_name, 4), ' ' order by substr(p.full_name, 4)) from public.people p where p.full_name like 'WC %'), 'the Business Head still decides on everybody''s, those of the Head of Sales and HR included');
@@ -86,8 +87,8 @@ update public.tasks set status = 'in_progress' where id = pg_temp.i('t WC sales'
 select is(pg_temp.may(pg_temp.p(5), format('select * from public.task_move(%L, ''approved'')', pg_temp.i('t WC sales'))) || pg_temp.may(pg_temp.p(5), format('select * from public.task_move(%L, ''under_review'')', pg_temp.i('t WC sales'))),
   'nono', 'nothing to decide while the work goes on');
 update public.tasks set status = 'submitted' where id = pg_temp.i('t WC sales');
-select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set title = ''x'' where id = %L', pg_temp.i('t WC sales'))),
-  'tasks: whoever checks this work approves it or asks for changes once it is submitted, and changes nothing else on it (docs/04 §3)', 'and the refusal says why');
+select is(pg_temp.says(pg_temp.p(11), format('update public.tasks set title = ''x'' where id = %L', pg_temp.i('t WC talent'))),
+  'tasks: whoever checks this work approves it or asks for changes once it is submitted, and changes nothing else on it (docs/04 §3)', 'and the refusal of HR says why');
 select is(pg_temp.may(pg_temp.p(11), $$ insert into public.tasks (title, department_id, assigned_by, assignee_id, due_at) select 'x', p.department_id, public.current_person_id(), p.id, now() from public.people p where p.full_name = 'WC talent' $$),
   'no', 'HR gives nobody a task');
 
